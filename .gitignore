@@ -1,0 +1,32 @@
+.dist/
+.venv/
+.venv.zip
+.pytest_cache/
+__pycache__/
+*.pyc
+pc_agent/build/
+pc_agent/*.spec
+pc_agent/pcdash.ico
+pc_agent/dist/
+android_app/.gradle/
+android_app/build/
+android_app/dist/
+android_app/app/build/
+android_app/local.properties
+.idea/
+*.iml
+
+
+# AI Studio: its temporary files, and the copies of the prompts, protocol and pictures uploaded to it
+android_app/.aistudio/
+android_app/public/assets/aistudio/
+
+# old builds and leftovers
+pc_agent/dist/*.zip
+
+
+# release binaries go to GitHub Releases, not into the repository
+pc_agent/dist/
+android_app/dist/
+*.apk
+*.aab
