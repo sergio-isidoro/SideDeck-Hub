@@ -1,0 +1,24 @@
+{
+    "version": "1.0.0",
+    "description": "Monitor and control a Windows PC from an Android phone or any browser (Bluetooth, Wi-Fi).",
+    "homepage": "https://github.com/sergio-isidoro/SideDeck-Hub",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.0.0/SideDeck_Hub_V1.0.0.exe#/SideDeck_Hub.exe",
+            "hash": "<SHA256>"
+        }
+    },
+    "bin": "SideDeck_Hub.exe",
+    "shortcuts": [["SideDeck_Hub.exe", "SideDeck Hub"]],
+    "checkver": {
+        "github": "https://github.com/sergio-isidoro/SideDeck-Hub"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v$version/SideDeck_Hub_V$version.exe#/SideDeck_Hub.exe"
+            }
+        }
+    }
+}

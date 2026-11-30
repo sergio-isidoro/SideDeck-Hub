@@ -1,0 +1,22 @@
+# winget locale manifest.
+PackageIdentifier: sergio-isidoro.SideDeckHub
+PackageVersion: 1.0.0
+PackageLocale: en-US
+Publisher: sergio-isidoro
+PublisherUrl: https://github.com/sergio-isidoro
+PackageName: SideDeck Hub
+PackageUrl: https://github.com/sergio-isidoro/SideDeck-Hub
+License: MIT
+LicenseUrl: https://github.com/sergio-isidoro/SideDeck-Hub/blob/main/LICENSE
+ShortDescription: Monitor and control a Windows PC from an Android phone or any browser (Bluetooth, Wi-Fi).
+Description: |-
+  SideDeck Hub shows live CPU, GPU, temperature, network and disk readings on an Android phone or in a browser,
+  and controls the PC with buttons and macros like a Stream Deck: media, volume, OBS, Home Assistant, webhooks.
+Tags:
+  - dashboard
+  - monitoring
+  - stream-deck
+  - hardware
+ReleaseNotesUrl: https://github.com/sergio-isidoro/SideDeck-Hub/releases
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

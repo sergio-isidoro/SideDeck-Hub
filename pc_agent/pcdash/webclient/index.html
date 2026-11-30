@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>SideDeck Hub</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><span class="dot" id="connDot"></span><b id="hostName">SideDeck Hub</b><span class="muted small" id="connText"></span></div>
+  <nav id="modes" class="modes"></nav>
+  <div class="tools">
+    <button class="icon-btn" id="btnEdit" data-tt="edit"></button>
+    <button class="icon-btn" id="btnFull" data-tt="fullscreen"></button>
+    <button class="icon-btn" id="btnSettings" data-tt="settings"></button>
+  </div>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+<section id="profileBar" class="profile" hidden></section>
+<main id="grid" class="grid"></main>
+<div id="empty" class="empty" hidden></div>
+
+<div id="overlay" class="overlay" hidden><div class="card overlay-card" id="overlayCard"></div></div>
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+<div id="toast" class="toast" hidden></div>
+
+<script src="icons.js"></script>
+<script src="i18n.js"></script>
+<script src="widgets.js"></script>
+<script src="widgets-extra.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
