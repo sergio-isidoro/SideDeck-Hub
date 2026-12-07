@@ -1,4 +1,5 @@
 # SideDeck Hub 1.0.0
+[![Follow](https://img.shields.io/badge/Follow-%40sergio--isidoro-181717?style=for-the-badge&logo=github)](https://github.com/sergio-isidoro)
 
 Monitor a Windows PC from an Android phone in real time, over **Bluetooth or Wi-Fi**, and control the PC with buttons and macros, like a Stream Deck. Any browser on the same network (PC, tablet or phone) can also open the dashboard: see [Web dashboard](#web-dashboard).
 
