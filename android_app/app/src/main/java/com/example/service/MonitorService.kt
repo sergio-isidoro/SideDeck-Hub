@@ -1,11 +1,13 @@
 package com.example.service
 
+import android.Manifest
 import android.app.Service
 import android.bluetooth.BluetoothAdapter
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
@@ -15,7 +17,9 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import com.example.AppDashboardApplication
+import com.example.i18n.StringsCatalog
 import com.example.model.ConnectionState
 import com.example.model.TransportKind
 import kotlinx.coroutines.CoroutineScope
@@ -106,24 +110,33 @@ class MonitorService : Service() {
             combine(
                 repo.connectionState,
                 repo.activeTransport,
-                repo.activePc
-            ) { conn, transport, pc -> Triple(conn, transport, pc) }.collect { (conn, transport, pc) ->
-                if (conn == ConnectionState.DISCONNECTED) {
+                repo.activePc,
+                repo.settings
+            ) { conn, transport, pc, settings ->
+                MonitorNotifState(conn, transport, pc?.name, settings.languageOverride)
+            }.collect { state ->
+                if (state.conn == ConnectionState.DISCONNECTED && !repo.isConnectionDesired) {
                     stopSelf()
                 } else {
-                    val pcName = pc?.name ?: "SideDeck Hub"
-                    val tLabel = when (transport) {
-                        TransportKind.WIFI -> "Wi-Fi"
-                        TransportKind.BLUETOOTH -> "Bluetooth"
+                    val strings = StringsCatalog.forLang(state.langOverride)
+                    val pcName = state.pcName ?: strings.appTitle
+                    val tLabel = when (state.transport) {
+                        TransportKind.WIFI -> strings.wifi
+                        TransportKind.BLUETOOTH -> strings.bluetooth
                         TransportKind.NONE -> ""
                     }
-                    val status = when (conn) {
-                        ConnectionState.CONNECTED -> if (tLabel.isNotEmpty()) "Connected ($tLabel)" else "Connected"
-                        ConnectionState.CONNECTING -> "Connecting…"
-                        ConnectionState.RECONNECTING -> "Reconnecting…"
-                        ConnectionState.DISCONNECTED -> "Disconnected"
+                    val status = when (state.conn) {
+                        ConnectionState.CONNECTED -> if (tLabel.isNotEmpty()) "${strings.connected} ($tLabel)" else strings.connected
+                        ConnectionState.CONNECTING -> strings.connecting
+                        ConnectionState.RECONNECTING -> strings.reconnecting
+                        ConnectionState.DISCONNECTED -> strings.disconnected
                     }
-                    val notif = NotificationHelper.buildMonitorNotification(this@MonitorService, pcName, status)
+                    val notif = NotificationHelper.buildMonitorNotification(
+                        context = this@MonitorService,
+                        title = pcName,
+                        subtitle = status,
+                        disconnectLabel = strings.disconnect
+                    )
                     try {
                         NotificationManagerCompat.from(this@MonitorService)
                             .notify(NotificationHelper.MONITOR_NOTIF_ID, notif)
@@ -134,6 +147,13 @@ class MonitorService : Service() {
         }
     }
 
+    private data class MonitorNotifState(
+        val conn: ConnectionState,
+        val transport: TransportKind,
+        val pcName: String?,
+        val langOverride: String?
+    )
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val repo = (applicationContext as? AppDashboardApplication)?.repository
         if (intent?.action == ACTION_DISCONNECT) {
@@ -142,25 +162,41 @@ class MonitorService : Service() {
             return START_NOT_STICKY
         }
 
-        val pcName = repo?.activePc?.value?.name ?: "SideDeck Hub"
-        val notif = NotificationHelper.buildMonitorNotification(this, pcName, "Connecting…")
+        val strings = StringsCatalog.forLang(repo?.settings?.value?.languageOverride)
+        val pcName = repo?.activePc?.value?.name ?: strings.appTitle
+        val notif = NotificationHelper.buildMonitorNotification(
+            context = this,
+            title = pcName,
+            subtitle = strings.connecting,
+            disconnectLabel = strings.disconnect
+        )
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val hasBtConnect = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.BLUETOOTH_CONNECT
+            ) == PackageManager.PERMISSION_GRANTED
+            if (hasBtConnect && repo?.activeTransport?.value == TransportKind.BLUETOOTH) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        } else {
+            0
+        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ServiceCompat.startForeground(
                     this,
                     NotificationHelper.MONITOR_NOTIF_ID,
                     notif,
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-                    } else {
-                        0
-                    }
+                    fgsType
                 )
             } else {
                 startForeground(NotificationHelper.MONITOR_NOTIF_ID, notif)
             }
         } catch (_: Exception) {
-            // Fallback if Android 14+ connectedDevice permission hasn't been granted yet
             stopSelf()
             return START_NOT_STICKY
         }

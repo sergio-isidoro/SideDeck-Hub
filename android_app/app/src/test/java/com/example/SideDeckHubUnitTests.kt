@@ -11,6 +11,8 @@ import com.example.transport.CertPinning
 import com.example.ui.components.CardLayoutMetrics
 import com.example.ui.components.Formatters
 import com.example.ui.components.shouldShowWidgetHeader
+import com.example.update.AppUpdater
+import com.example.update.VersionComparator
 import com.example.util.clampTo
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
@@ -884,6 +886,75 @@ two"}]}]""")[0].widgets
                     }
                 }
             }
+        }
+    }
+
+    // 9. GitHub Releases self-updater: version comparison & release JSON asset parsing
+    @Test
+    fun appUpdater_comparesVersionsAndParsesGithubReleaseAssets() {
+        assertTrue(VersionComparator.isNewer("1.2.0", "1.1.0"))
+        assertTrue(VersionComparator.isNewer("v1.1.1", "1.1.0"))
+        assertTrue(VersionComparator.isNewer("2.0.0", "1.9.9"))
+        assertFalse(VersionComparator.isNewer("1.1.0", "1.1.0"))
+        assertFalse(VersionComparator.isNewer("1.0.9", "1.1.0"))
+        assertFalse(VersionComparator.isNewer("", "1.1.0"))
+
+        val releaseJson = """
+            {
+              "tag_name": "v1.2.0",
+              "html_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/tag/v1.2.0",
+              "body": "Performance improvements and fixes.",
+              "assets": [
+                {
+                  "name": "SideDeck_Hub_Setup.exe",
+                  "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.2.0/SideDeck_Hub_Setup.exe"
+                },
+                {
+                  "name": "SideDeck_Hub_V1.2.0.apk",
+                  "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.2.0/SideDeck_Hub_V1.2.0.apk"
+                },
+                {
+                  "name": "SideDeck_Hub_V1.2.0.apk.sha256",
+                  "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.2.0/SideDeck_Hub_V1.2.0.apk.sha256"
+                },
+                {
+                  "name": "Untrusted.apk",
+                  "browser_download_url": "https://evil.example.com/Untrusted.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = AppUpdater.parseLatestReleaseJson(releaseJson)
+        assertEquals("1.2.0", parsed.version)
+        assertEquals("SideDeck_Hub_V1.2.0.apk", parsed.apkName)
+        assertEquals(
+            "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.2.0/SideDeck_Hub_V1.2.0.apk",
+            parsed.apkUrl
+        )
+        assertEquals(
+            "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.2.0/SideDeck_Hub_V1.2.0.apk.sha256",
+            parsed.shaUrl
+        )
+        assertEquals("Performance improvements and fixes.", parsed.notes)
+
+        // Untrusted host must be filtered out
+        val untrustedOnly = """
+            {
+              "tag_name": "v1.3.0",
+              "assets": [
+                {"name": "SideDeck_Hub_V1.3.0.apk", "browser_download_url": "https://evil.example.com/SideDeck_Hub_V1.3.0.apk"}
+              ]
+            }
+        """.trimIndent()
+        val parsedUntrusted = AppUpdater.parseLatestReleaseJson(untrustedOnly)
+        assertNull(parsedUntrusted.apkUrl)
+
+        // Update strings exist for all supported languages and hold prompt updated to 1s
+        for (l in listOf(null, "en", "pt", "es", "fr", "de", "it")) {
+            val st = com.example.i18n.StringsCatalog.forLang(l)
+            assertTrue(st.updTitle.isNotBlank() && st.updInstall.isNotBlank() && st.updCheckNow.isNotBlank())
+            assertTrue(st.fullscreenHint.contains("1s"))
         }
     }
 

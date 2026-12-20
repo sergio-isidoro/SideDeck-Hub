@@ -1,0 +1,277 @@
+package com.example.update
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import com.example.BuildConfig
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+data class ReleaseInfo(
+    val version: String,
+    val htmlUrl: String,
+    val notes: String,
+    val apkName: String?,
+    val apkUrl: String?,
+    val shaUrl: String?
+)
+
+sealed class AppUpdateState {
+    data object Idle : AppUpdateState()
+    data object Checking : AppUpdateState()
+    data class UpToDate(val checkedAtMs: Long) : AppUpdateState()
+    data class Available(val release: ReleaseInfo, val checkedAtMs: Long) : AppUpdateState()
+    data class Downloading(val release: ReleaseInfo, val progress: Float?) : AppUpdateState()
+    data class ReadyToInstall(val release: ReleaseInfo, val apkPath: String, val needsPermission: Boolean) : AppUpdateState()
+    data class Error(val message: String, val release: ReleaseInfo? = null) : AppUpdateState()
+}
+
+object VersionComparator {
+    private val digitsRegex = Regex("\\d+")
+
+    fun parseTuple(version: String): List<Int> {
+        val nums = digitsRegex.findAll(version).take(4).mapNotNull { it.value.toIntOrNull() }.toList()
+        return if (nums.isEmpty()) listOf(0) else nums
+    }
+
+    fun isNewer(remoteVersion: String, currentVersion: String): Boolean {
+        val a = parseTuple(remoteVersion)
+        val b = parseTuple(currentVersion)
+        val maxLen = maxOf(a.size, b.size)
+        for (i in 0 until maxLen) {
+            val av = a.getOrElse(i) { 0 }
+            val bv = b.getOrElse(i) { 0 }
+            if (av != bv) return av > bv
+        }
+        return false
+    }
+}
+
+class AppUpdater(private val appContext: Context) {
+
+    companion object {
+        const val REPO = "sergio-isidoro/SideDeck-Hub"
+        const val RELEASES_LATEST_API = "https://api.github.com/repos/$REPO/releases/latest"
+        const val RELEASES_HTML = "https://github.com/$REPO/releases"
+        const val DOWNLOAD_PREFIX = "https://github.com/$REPO/releases/download/"
+        const val CHECK_INTERVAL_MS = 12 * 3600_000L
+
+        private val json = Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+        }
+
+        fun parseLatestReleaseJson(rawJson: String): ReleaseInfo {
+            val obj = json.parseToJsonElement(rawJson) as? JsonObject
+                ?: throw IOException("Invalid release JSON")
+            val tag = obj["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val version = tag.trimStart('v', 'V').trim()
+            val htmlUrl = obj["html_url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: RELEASES_HTML
+            val notes = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty().trim().take(600)
+
+            val assetsMap = linkedMapOf<String, String>()
+            val assetsArr = obj["assets"] as? JsonArray
+            assetsArr?.forEach { el ->
+                val asset = el as? JsonObject ?: return@forEach
+                val name = asset["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val url = asset["browser_download_url"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (name.isNotEmpty() && url.startsWith(DOWNLOAD_PREFIX)) {
+                    assetsMap[name] = url
+                }
+            }
+
+            val apkName = assetsMap.keys.firstOrNull {
+                it.lowercase().startsWith("sidedeck") && it.lowercase().endsWith(".apk")
+            } ?: assetsMap.keys.firstOrNull { it.lowercase().endsWith(".apk") }
+
+            val apkUrl = apkName?.let { assetsMap[it] }
+            val shaUrl = apkName?.let { assetsMap["$it.sha256"] }
+
+            return ReleaseInfo(
+                version = version,
+                htmlUrl = htmlUrl,
+                notes = notes,
+                apkName = apkName,
+                apkUrl = apkUrl,
+                shaUrl = shaUrl
+            )
+        }
+    }
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    private val userAgent = "SideDeckHub-Android/${BuildConfig.VERSION_NAME}"
+
+    fun fetchLatestRelease(): ReleaseInfo {
+        val req = Request.Builder()
+            .url(RELEASES_LATEST_API)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", userAgent)
+            .build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                throw IOException("HTTP ${resp.code}")
+            }
+            val body = resp.body?.string() ?: throw IOException("Empty response")
+            return parseLatestReleaseJson(body)
+        }
+    }
+
+    fun downloadAndVerifyApk(
+        release: ReleaseInfo,
+        onProgress: (Float?) -> Unit
+    ): File {
+        val apkName = release.apkName ?: throw IOException("Release has no APK")
+        val apkUrl = release.apkUrl ?: throw IOException("Release has no APK URL")
+        if (!apkUrl.startsWith(DOWNLOAD_PREFIX)) {
+            throw IOException("Unexpected APK download host")
+        }
+
+        var expectedSha256: String? = null
+        val shaUrl = release.shaUrl
+        if (shaUrl != null) {
+            if (!shaUrl.startsWith(DOWNLOAD_PREFIX)) {
+                throw IOException("Unexpected checksum download host")
+            }
+            val shaReq = Request.Builder()
+                .url(shaUrl)
+                .header("User-Agent", userAgent)
+                .build()
+            client.newCall(shaReq).execute().use { resp ->
+                if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} ($apkName.sha256)")
+                val token = resp.body?.string().orEmpty()
+                    .trim()
+                    .split(Regex("\\s+"))
+                    .firstOrNull()
+                    .orEmpty()
+                    .uppercase()
+                if (token.length != 64 || !token.all { it in '0'..'9' || it in 'A'..'F' }) {
+                    throw IOException("Invalid SHA-256 file")
+                }
+                expectedSha256 = token
+            }
+        }
+
+        val updatesDir = File(appContext.cacheDir, "updates").apply { mkdirs() }
+        val safeName = File(apkName).name
+        updatesDir.listFiles()?.forEach { old ->
+            if (old.isFile && old.name != safeName) {
+                old.delete()
+            }
+        }
+        val partFile = File(updatesDir, "$safeName.part")
+        val finalFile = File(updatesDir, safeName)
+        if (partFile.exists()) partFile.delete()
+
+        val digest = MessageDigest.getInstance("SHA-256")
+        val req = Request.Builder()
+            .url(apkUrl)
+            .header("User-Agent", userAgent)
+            .build()
+
+        onProgress(null)
+        try {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
+                val body = resp.body ?: throw IOException("Empty APK stream")
+                val total = body.contentLength()
+                var downloaded = 0L
+                val buf = ByteArray(64 * 1024)
+                body.byteStream().use { input ->
+                    partFile.outputStream().use { output ->
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read < 0) break
+                            output.write(buf, 0, read)
+                            digest.update(buf, 0, read)
+                            downloaded += read
+                            if (total > 0L) {
+                                onProgress((downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                            } else {
+                                onProgress(null)
+                            }
+                        }
+                    }
+                }
+            }
+
+            val want = expectedSha256
+            if (want != null) {
+                val actual = digest.digest().joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+                if (actual != want) {
+                    partFile.delete()
+                    throw IOException("SHA-256 mismatch")
+                }
+            }
+
+            if (finalFile.exists()) finalFile.delete()
+            if (!partFile.renameTo(finalFile)) {
+                partFile.copyTo(finalFile, overwrite = true)
+                partFile.delete()
+            }
+            return finalFile
+        } catch (t: Throwable) {
+            partFile.delete()
+            throw t
+        }
+    }
+
+    fun canRequestPackageInstalls(context: Context = appContext): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    fun openInstallPermissionSettings(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun launchApkInstaller(context: Context, apkFile: File): Boolean {
+        if (!apkFile.isFile) return false
+        return try {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+}

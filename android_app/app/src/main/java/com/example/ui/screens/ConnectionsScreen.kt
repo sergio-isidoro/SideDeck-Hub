@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Size
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -41,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.PairingStatus
@@ -103,7 +106,24 @@ fun ConnectionsScreen(
         }
     }
 
-    val bondedBtDevices = remember(hasBtPerm) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var btRefreshTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasBtPerm = hasBluetoothPermissions(context)
+                hasCameraPerm = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+                btRefreshTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val bondedBtDevices = remember(hasBtPerm, btRefreshTick) {
         if (hasBtPerm) loadBondedBluetoothDevices(context) else emptyList()
     }
 
@@ -135,7 +155,7 @@ fun ConnectionsScreen(
                     showQrScanner = false
                     qrErrorMsg = null
                     repository.startQrPairing(parsed) {
-                        onBack()
+                        onPcSelected()
                     }
                 } else {
                     qrErrorMsg = strings.invalidQrCode
@@ -194,7 +214,7 @@ fun ConnectionsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.text)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = colors.text)
                 }
                 Text(
                     text = strings.connections,
@@ -247,7 +267,7 @@ fun ConnectionsScreen(
                         }
                         IconButton(
                             onClick = onDismissDeniedMessage,
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
@@ -334,7 +354,7 @@ fun ConnectionsScreen(
                                 }
                             }
                         }
-                        IconButton(onClick = { pcToForget = pc }, modifier = Modifier.size(44.dp)) {
+                        IconButton(onClick = { pcToForget = pc }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Filled.Delete, contentDescription = strings.forgetPc, tint = colors.crit)
                         }
                     }
@@ -416,7 +436,7 @@ fun ConnectionsScreen(
                     }
                 } else if (bondedBtDevices.isEmpty()) {
                     Text(
-                        text = "No paired Bluetooth devices found in Android settings.",
+                        text = strings.noBtDevicesFound,
                         color = colors.muted,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(vertical = 8.dp)
@@ -477,6 +497,8 @@ private fun QrPairingCodeOverlay(
 ) {
     val colors = LocalDashColors.current
     val strings = LocalStrings.current
+
+    BackHandler(onBack = onCancel)
 
     Box(
         modifier = Modifier
@@ -548,9 +570,19 @@ private fun QrScannerFullScreen(
     val scanner = remember { BarcodeScanning.getClient() }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     var handled by remember { mutableStateOf(false) }
+    var boundProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var disposed by remember { mutableStateOf(false) }
+
+    BackHandler(onBack = onClose)
 
     DisposableEffect(Unit) {
         onDispose {
+            disposed = true
+            try {
+                boundProvider?.unbindAll()
+            } catch (_: Exception) {
+            }
+            boundProvider = null
             scanner.close()
             analysisExecutor.shutdown()
         }
@@ -563,8 +595,11 @@ private fun QrScannerFullScreen(
                 val previewView = PreviewView(ctx)
                 val future = ProcessCameraProvider.getInstance(ctx)
                 future.addListener({
+                    if (disposed) return@addListener
                     try {
                         val cameraProvider = future.get()
+                        if (disposed) return@addListener
+                        boundProvider = cameraProvider
                         val preview = Preview.Builder().build().also {
                             it.surfaceProvider = previewView.surfaceProvider
                         }
@@ -574,13 +609,13 @@ private fun QrScannerFullScreen(
                             .build()
                         analysis.setAnalyzer(analysisExecutor) { imageProxy ->
                             val mediaImage = imageProxy.image
-                            if (mediaImage != null && !handled) {
+                            if (mediaImage != null && !handled && !disposed) {
                                 val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
                                 scanner.process(input)
                                     .addOnSuccessListener { barcodes ->
                                         val qr = barcodes.firstOrNull { it.format == Barcode.FORMAT_QR_CODE }
                                         val raw = qr?.rawValue
-                                        if (!raw.isNullOrBlank() && !handled) {
+                                        if (!raw.isNullOrBlank() && !handled && !disposed) {
                                             if (QrPairParser.parse(raw) != null) {
                                                 handled = true
                                             }
@@ -688,7 +723,7 @@ private fun AddManualWifiDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("PC Name") },
+                    label = { Text(strings.pcNameLabel) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

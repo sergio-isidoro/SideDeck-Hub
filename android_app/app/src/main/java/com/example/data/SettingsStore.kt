@@ -31,12 +31,16 @@ class SettingsStore(private val context: Context) {
         private val KEY_VIBRATE = booleanPreferencesKey("vibrate_on_touch")
         private val KEY_PC_NOTIF = booleanPreferencesKey("pc_notifications")
         private val KEY_VOL_KEYS = booleanPreferencesKey("vol_keys_modes")
+        private val KEY_RECONNECT_TIMEOUT_ENABLED = booleanPreferencesKey("reconnect_timeout_enabled")
         private val KEY_RECONNECT_TIMEOUT_SEC = intPreferencesKey("reconnect_timeout_sec")
         private val KEY_TIMEOUT_APP_PACKAGE = stringPreferencesKey("timeout_app_package")
         private val KEY_TIMEOUT_APP_LABEL = stringPreferencesKey("timeout_app_label")
         private val KEY_PAIRED_PCS = stringPreferencesKey("paired_pcs_json")
         private val KEY_ACTIVE_PC_ID = stringPreferencesKey("active_pc_id")
         private val KEY_POMO_STATE = stringPreferencesKey("pomodoro_state_json")
+        private val KEY_AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
+        private val KEY_LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+        private val KEY_DISMISSED_UPDATE_VERSION = stringPreferencesKey("dismissed_update_version")
 
         private fun modesKey(pcId: String) = stringPreferencesKey("modes_$pcId")
         private fun activeModeKey(pcId: String) = stringPreferencesKey("active_mode_$pcId")
@@ -62,9 +66,11 @@ class SettingsStore(private val context: Context) {
             vibrateOnTouch = p[KEY_VIBRATE] ?: true,
             pcNotifications = p[KEY_PC_NOTIF] ?: true,
             volumeKeysSwitchModes = p[KEY_VOL_KEYS] ?: true,
+            reconnectTimeoutEnabled = p[KEY_RECONNECT_TIMEOUT_ENABLED] ?: true,
             reconnectTimeoutSec = (p[KEY_RECONNECT_TIMEOUT_SEC] ?: 5).coerceIn(1, 60),
             timeoutAppPackage = p[KEY_TIMEOUT_APP_PACKAGE]?.takeIf { it.isNotBlank() },
-            timeoutAppLabel = p[KEY_TIMEOUT_APP_LABEL]?.takeIf { it.isNotBlank() }
+            timeoutAppLabel = p[KEY_TIMEOUT_APP_LABEL]?.takeIf { it.isNotBlank() },
+            autoUpdateCheck = p[KEY_AUTO_UPDATE_CHECK] ?: true
         )
     }
 
@@ -79,7 +85,9 @@ class SettingsStore(private val context: Context) {
             p[KEY_VIBRATE] = s.vibrateOnTouch
             p[KEY_PC_NOTIF] = s.pcNotifications
             p[KEY_VOL_KEYS] = s.volumeKeysSwitchModes
+            p[KEY_RECONNECT_TIMEOUT_ENABLED] = s.reconnectTimeoutEnabled
             p[KEY_RECONNECT_TIMEOUT_SEC] = s.reconnectTimeoutSec.coerceIn(1, 60)
+            p[KEY_AUTO_UPDATE_CHECK] = s.autoUpdateCheck
             if (s.timeoutAppPackage.isNullOrBlank()) {
                 p.remove(KEY_TIMEOUT_APP_PACKAGE)
                 p.remove(KEY_TIMEOUT_APP_LABEL)
@@ -88,6 +96,23 @@ class SettingsStore(private val context: Context) {
                 if (s.timeoutAppLabel.isNullOrBlank()) p.remove(KEY_TIMEOUT_APP_LABEL)
                 else p[KEY_TIMEOUT_APP_LABEL] = s.timeoutAppLabel
             }
+        }
+    }
+
+    suspend fun loadLastUpdateCheckMs(): Long =
+        context.dataStore.data.first()[KEY_LAST_UPDATE_CHECK_MS] ?: 0L
+
+    suspend fun saveLastUpdateCheckMs(ms: Long) {
+        context.dataStore.edit { it[KEY_LAST_UPDATE_CHECK_MS] = ms }
+    }
+
+    suspend fun loadDismissedUpdateVersion(): String? =
+        context.dataStore.data.first()[KEY_DISMISSED_UPDATE_VERSION]?.takeIf { it.isNotBlank() }
+
+    suspend fun saveDismissedUpdateVersion(version: String?) {
+        context.dataStore.edit { p ->
+            if (version.isNullOrBlank()) p.remove(KEY_DISMISSED_UPDATE_VERSION)
+            else p[KEY_DISMISSED_UPDATE_VERSION] = version
         }
     }
 

@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -50,6 +51,7 @@ import com.example.i18n.LocalStrings
 import com.example.i18n.StringsCatalog
 import com.example.model.*
 import com.example.ui.theme.LocalDashColors
+import com.example.update.AppUpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -70,6 +72,7 @@ fun SettingsScreen(
     val pcHello by repository.pcHello.collectAsStateWithLifecycle()
     val sharedLayouts by repository.sharedLayouts.collectAsStateWithLifecycle()
     val authState by repository.authState.collectAsStateWithLifecycle()
+    val updateState by repository.updateState.collectAsStateWithLifecycle()
 
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showTimeoutAppDialog by remember { mutableStateOf(false) }
@@ -109,7 +112,7 @@ fun SettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 44.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable {
                                     repository.updateSettings { it.copy(languageOverride = code) }
@@ -214,10 +217,10 @@ fun SettingsScreen(
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = strings.back,
                         tint = colors.text,
                         modifier = Modifier.size(21.dp)
                     )
@@ -243,7 +246,7 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 44.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { showLanguageDialog = true }
                             .padding(vertical = 8.dp)
@@ -414,7 +417,7 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 44.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { onOpenConnections() }
                             .padding(vertical = 8.dp)
@@ -443,77 +446,115 @@ fun SettingsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 6.dp)
+                            .padding(top = 2.dp)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(role = Role.Switch) {
+                                    repository.updateSettings {
+                                        it.copy(reconnectTimeoutEnabled = !it.reconnectTimeoutEnabled)
+                                    }
+                                }
+                                .padding(vertical = 8.dp)
+                                .testTag("settings_reconnect_timeout_toggle"),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = strings.reconnectSelectorTimeout,
-                                modifier = Modifier.weight(1f, fill = false).padding(end = 10.dp),
+                                modifier = Modifier.weight(1f).padding(end = 10.dp),
                                 color = colors.text,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium
                             )
-                            Text(
-                                text = "${settings.reconnectTimeoutSec.coerceIn(1, 60)} s",
-                                color = colors.accent,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (settings.reconnectTimeoutEnabled) {
+                                        formatTimeoutLabel(settings.reconnectTimeoutSec)
+                                    } else {
+                                        strings.disabled
+                                    },
+                                    color = if (settings.reconnectTimeoutEnabled) colors.accent else colors.muted,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.testTag("settings_reconnect_timeout_value")
+                                )
+                                CompactToggleSwitch(
+                                    checked = settings.reconnectTimeoutEnabled,
+                                    enabled = true
+                                )
+                            }
                         }
-                        // 1 to 60 s, in steps that grow (1, 2, 3, 5, 10 ... 60): one notch each
-                        val timeouts = listOf(1, 2, 3, 5, 10, 15, 20, 30, 45, 60)
-                        val tIdx = timeouts.indexOfFirst { it >= settings.reconnectTimeoutSec.coerceIn(1, 60) }.coerceAtLeast(0)
-                        Slider(
-                            value = tIdx.toFloat(),
-                            onValueChange = { v ->
-                                val sec = timeouts[v.roundToInt().coerceIn(0, timeouts.lastIndex)]
-                                if (sec != settings.reconnectTimeoutSec) repository.updateSettings { it.copy(reconnectTimeoutSec = sec) }
-                            },
-                            valueRange = 0f..timeouts.lastIndex.toFloat(),
-                            steps = timeouts.size - 2,
-                            modifier = Modifier.testTag("settings_reconnect_timeout_slider")
-                        )
-                    }
-                    HorizontalDivider(color = colors.line.copy(alpha = 0.6f))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 44.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { showTimeoutAppDialog = true }
-                            .padding(vertical = 8.dp)
-                            .testTag("settings_timeout_app_row"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Filled.Launch,
-                            contentDescription = null,
-                            tint = colors.accent,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(strings.timeoutTargetApp, color = colors.text, fontWeight = FontWeight.Medium, fontSize = 13.5.sp)
-                            Text(
-                                text = settings.timeoutAppLabel?.takeIf { !settings.timeoutAppPackage.isNullOrBlank() }
-                                    ?: strings.pcListDefault,
-                                color = colors.accent,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        AnimatedVisibility(visible = settings.reconnectTimeoutEnabled) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                // 1 s to 1 min (60 s), in steps that grow (1, 2, 3, 5, 10 ... 60): one notch each
+                                val timeouts = listOf(1, 2, 3, 5, 10, 15, 20, 30, 45, 60)
+                                val tIdx = timeouts.indexOfFirst { it >= settings.reconnectTimeoutSec.coerceIn(1, 60) }.coerceAtLeast(0)
+                                Slider(
+                                    value = tIdx.toFloat(),
+                                    onValueChange = { v ->
+                                        val sec = timeouts[v.roundToInt().coerceIn(0, timeouts.lastIndex)]
+                                        if (sec != settings.reconnectTimeoutSec) repository.updateSettings { it.copy(reconnectTimeoutSec = sec) }
+                                    },
+                                    valueRange = 0f..timeouts.lastIndex.toFloat(),
+                                    steps = timeouts.size - 2,
+                                    modifier = Modifier.testTag("settings_reconnect_timeout_slider")
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("1 s", color = colors.muted, fontSize = 11.sp)
+                                    Text("1 min", color = colors.muted, fontSize = 11.sp)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                HorizontalDivider(color = colors.line.copy(alpha = 0.6f))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { showTimeoutAppDialog = true }
+                                        .padding(vertical = 8.dp)
+                                        .testTag("settings_timeout_app_row"),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Launch,
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(strings.timeoutTargetApp, color = colors.text, fontWeight = FontWeight.Medium, fontSize = 13.5.sp)
+                                        Text(
+                                            text = settings.timeoutAppLabel?.takeIf { !settings.timeoutAppPackage.isNullOrBlank() }
+                                                ?: strings.pcListDefault,
+                                            color = colors.accent,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = colors.muted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                         }
-                        Icon(
-                            Icons.Filled.ChevronRight,
-                            contentDescription = null,
-                            tint = colors.muted,
-                            modifier = Modifier.size(18.dp)
-                        )
                     }
                 }
             }
@@ -589,8 +630,8 @@ fun SettingsScreen(
                                 ) {
                                     Text(strings.useLayout, fontSize = 12.5.sp)
                                 }
-                                IconButton(onClick = { repository.deleteSharedLayout(layout.id) }, modifier = Modifier.size(34.dp)) {
-                                    Icon(Icons.Filled.Delete, contentDescription = strings.delete, tint = colors.crit, modifier = Modifier.size(17.dp))
+                                IconButton(onClick = { repository.deleteSharedLayout(layout.id) }, modifier = Modifier.size(48.dp)) {
+                                    Icon(Icons.Filled.Delete, contentDescription = strings.delete, tint = colors.crit, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -645,12 +686,78 @@ fun SettingsScreen(
                         Text(pcHello?.agent?.ifBlank { "—" } ?: "—", color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
                     }
                     HorizontalDivider(color = colors.line.copy(alpha = 0.6f))
+                    SettingsToggleRow(
+                        label = strings.updAutoCheck,
+                        checked = settings.autoUpdateCheck,
+                        onCheckedChange = { v -> repository.updateSettings { it.copy(autoUpdateCheck = v) } }
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val updStatusText = when (val st = updateState) {
+                            is AppUpdateState.Checking -> strings.updChecking
+                            is AppUpdateState.UpToDate -> strings.updLatest
+                            is AppUpdateState.Available -> strings.updAvailable.replace("{v}", st.release.version)
+                            is AppUpdateState.Downloading -> strings.updDownloading.replace("{v}", st.release.version)
+                            is AppUpdateState.ReadyToInstall -> if (st.needsPermission) strings.updAllowInstall else strings.updAvailable.replace("{v}", st.release.version)
+                            is AppUpdateState.Error -> strings.updFailed.replace("{err}", st.message)
+                            is AppUpdateState.Idle -> strings.updTitle
+                        }
+                        Text(
+                            text = updStatusText,
+                            color = when (updateState) {
+                                is AppUpdateState.Available, is AppUpdateState.ReadyToInstall -> colors.accent
+                                is AppUpdateState.Error -> colors.crit
+                                else -> colors.muted
+                            },
+                            fontSize = 12.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        when (val st = updateState) {
+                            is AppUpdateState.Available -> {
+                                Button(
+                                    onClick = { repository.openUpdateDialog() },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier.testTag("settings_install_update_button")
+                                ) {
+                                    Text(strings.updInstall, fontSize = 12.sp)
+                                }
+                            }
+                            is AppUpdateState.ReadyToInstall -> {
+                                Button(
+                                    onClick = { repository.openUpdateDialog() },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier.testTag("settings_install_update_button")
+                                ) {
+                                    Text(strings.updInstall, fontSize = 12.sp)
+                                }
+                            }
+                            else -> {
+                                OutlinedButton(
+                                    onClick = { repository.checkForUpdates(manual = true) },
+                                    enabled = updateState !is AppUpdateState.Checking && updateState !is AppUpdateState.Downloading,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier.testTag("settings_check_updates_button")
+                                ) {
+                                    Text(strings.updCheckNow, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = colors.line.copy(alpha = 0.6f))
                     // the libraries the app carries and their licenses (as the Apache License 2.0 asks)
                     var showLicenses by remember { mutableStateOf(false) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 40.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .clickable { showLicenses = true }
                             .padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -664,6 +771,11 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+private fun formatTimeoutLabel(sec: Int): String {
+    val clamped = sec.coerceIn(1, 60)
+    return if (clamped >= 60) "1 min" else "$clamped s"
 }
 
 private fun formatIntervalLabel(intervalMs: Int): String = when {
@@ -710,7 +822,7 @@ private fun SettingsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
             .padding(vertical = 8.dp),
@@ -866,7 +978,7 @@ private fun TimeoutAppPickerDialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 44.dp)
+                                        .defaultMinSize(minHeight = 48.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(if (isSelected) colors.accent.copy(alpha = 0.14f) else Color.Transparent)
                                         .clickable { onSelect(null, null) }
@@ -900,7 +1012,7 @@ private fun TimeoutAppPickerDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 44.dp)
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (isSelected) colors.accent.copy(alpha = 0.14f) else Color.Transparent)
                                     .clickable { onSelect(app.packageName, app.label) }

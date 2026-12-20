@@ -216,9 +216,11 @@ data class AppSettings(
     val vibrateOnTouch: Boolean = true,
     val pcNotifications: Boolean = true,
     val volumeKeysSwitchModes: Boolean = true,
-    val reconnectTimeoutSec: Int = 5, // 1..60 s without a connection before opening the PC list (or the chosen app)
+    val reconnectTimeoutEnabled: Boolean = true,
+    val reconnectTimeoutSec: Int = 5, // 1..60 s (up to 1 min) without a connection before opening the PC list (or the chosen app)
     val timeoutAppPackage: String? = null, // null = built-in PC list (ConnectionsScreen)
-    val timeoutAppLabel: String? = null
+    val timeoutAppLabel: String? = null,
+    val autoUpdateCheck: Boolean = true
 )
 
 data class PomodoroRuntimeState(

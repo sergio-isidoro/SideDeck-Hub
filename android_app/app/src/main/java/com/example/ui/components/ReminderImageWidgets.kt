@@ -81,8 +81,11 @@ fun ReminderWidgetContent(widget: WidgetConfig, accent: Color, heightDp: Dp, tex
     val compact = heightDp <= 170.dp
     val rowSp = WebText.row(compact, textScale)
     val pillSp = 12f * textScale
-    val items = widget.rems.sortedBy { ReminderTime.parse(it.at) ?: Long.MAX_VALUE }
-        .map { it to ReminderTime.state(it, now) }.sortedBy { if (it.second == "past") 1 else 0 }
+    val items = remember(widget.rems, now) {
+        widget.rems.sortedBy { ReminderTime.parse(it.at) ?: Long.MAX_VALUE }
+            .map { it to ReminderTime.state(it, now) }
+            .sortedBy { if (it.second == "past") 1 else 0 }
+    }
     BoxWithConstraints(Modifier.fillMaxSize().clickable(enabled = callbacks.enabled) { adding = true }) {
         val showAdd = maxHeight.value >= (if (compact) 64f else 56f)
         Column(Modifier.fillMaxSize()) {
@@ -164,7 +167,10 @@ private fun ReminderEditDialog(reminder: ReminderConfig?, onDismiss: () -> Unit,
             else -> strings.remBw.replace("{n}", "${m / 10080}")
         }
     }
-    val iso = { t: Long -> java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", java.util.Locale.US).format(java.util.Date(t)) }
+    val isoFormatter = remember { java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", java.util.Locale.US) }
+    val timeFormatter = remember { java.text.SimpleDateFormat("HH:mm", java.util.Locale.US) }
+    val dateFormatter = remember(strings) { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, strings.locale()) }
+    val iso = { t: Long -> isoFormatter.format(java.util.Date(t)) }
     // its own window (not AlertDialog): wider, it scrolls, and lying down (landscape) the date and time sit on the left
     // and the description and notice on the right, so it fits a low screen
     val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -177,12 +183,12 @@ private fun ReminderEditDialog(reminder: ReminderConfig?, onDismiss: () -> Unit,
                     android.app.DatePickerDialog(context, { _, y, mo, d ->
                         cal = java.util.Calendar.getInstance().apply { timeInMillis = cal; set(y, mo, d) }.timeInMillis
                     }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
-                }, modifier = Modifier.weight(1.4f)) { Text(java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, strings.locale()).format(java.util.Date(cal)), color = colors.text, maxLines = 1) }
+                }, modifier = Modifier.weight(1.4f)) { Text(dateFormatter.format(java.util.Date(cal)), color = colors.text, maxLines = 1) }
                 androidx.compose.material3.OutlinedButton(onClick = {
                     android.app.TimePickerDialog(context, { _, h, mi ->
                         cal = java.util.Calendar.getInstance().apply { timeInMillis = cal; set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, mi) }.timeInMillis
                     }, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), true).show()
-                }, modifier = Modifier.weight(1f)) { Text(java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(cal)), color = colors.text, maxLines = 1) }
+                }, modifier = Modifier.weight(1f)) { Text(timeFormatter.format(java.util.Date(cal)), color = colors.text, maxLines = 1) }
             }
             Text(strings.remBefore, color = colors.muted, fontSize = 13.sp)
             Box {
