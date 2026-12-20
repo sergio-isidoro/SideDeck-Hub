@@ -16,8 +16,8 @@ android {
     applicationId = "io.github.sergioisidoro.sidedeckhub"
     minSdk = 24
     targetSdk = 36
-    versionCode = 231   // (only goes up: the numbering restarted at 1.0.0, after 2.3.0)
-    versionName = "1.0.0"
+    versionCode = 232   // (only goes up: the numbering restarted at 1.0.0, after 2.3.0)
+    versionName = "1.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -81,6 +81,52 @@ android {
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+
+// Mirror the latest built APK into dist/ without changing Gradle's standard build outputs
+abstract class CopyApkToDistTask : DefaultTask() {
+  @get:InputDirectory
+  @get:PathSensitive(PathSensitivity.RELATIVE)
+  abstract val apkDir: DirectoryProperty
+
+  @get:OutputFile
+  abstract val outputApk: RegularFileProperty
+
+  @TaskAction
+  fun copyApk() {
+    val srcApk = apkDir.get().asFile
+      .listFiles { f -> f.isFile && f.extension == "apk" }
+      ?.firstOrNull()
+      ?: throw GradleException("No APK found in ${apkDir.get().asFile.absolutePath}")
+    val dest = outputApk.get().asFile
+    val outDir = dest.parentFile
+    outDir.mkdirs()
+    outDir.listFiles { f -> f.isFile && f.name.startsWith("SideDeck_Hub_V") && f.name.endsWith(".apk") && f != dest }
+      ?.forEach { it.delete() }
+    srcApk.copyTo(dest, overwrite = true)
+    logger.lifecycle("Copied latest APK -> ${dest.path} (${dest.length()} bytes)")
+  }
+}
+
+val distApkFileName = "SideDeck_Hub_V${android.defaultConfig.versionName ?: "1.1.0"}.apk"
+val distApkTarget = rootProject.layout.projectDirectory.file("dist/$distApkFileName")
+
+val copyDebugApkToDist = tasks.register<CopyApkToDistTask>("copyDebugApkToDist") {
+  apkDir.set(layout.buildDirectory.dir("outputs/apk/debug"))
+  outputApk.set(distApkTarget)
+}
+
+val copyReleaseApkToDist = tasks.register<CopyApkToDistTask>("copyReleaseApkToDist") {
+  apkDir.set(layout.buildDirectory.dir("outputs/apk/release"))
+  outputApk.set(distApkTarget)
+}
+
+tasks.configureEach {
+  if (name == "assembleDebug") {
+    finalizedBy(copyDebugApkToDist)
+  } else if (name == "assembleRelease") {
+    finalizedBy(copyReleaseApkToDist)
+  }
+}
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.

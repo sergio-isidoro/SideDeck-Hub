@@ -1,4 +1,5 @@
 .dist/
+.gradle/
 .venv/
 .venv.zip
 .pytest_cache/

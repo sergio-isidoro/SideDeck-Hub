@@ -23,6 +23,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -34,10 +37,12 @@ import com.example.model.AuthState
 import com.example.model.ConnectionState
 import com.example.ui.screens.AskPromptDialog
 import com.example.ui.screens.ReminderAlertDialog
+import com.example.ui.screens.UpdateAvailableDialog
 import com.example.ui.screens.ConnectionsScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.AppDashboardTheme
+import com.example.update.AppUpdateState
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -60,9 +65,22 @@ class MainActivity : ComponentActivity() {
             val activePc by repo.activePc.collectAsStateWithLifecycle()
             val pairedPcs by repo.pairedPcs.collectAsStateWithLifecycle()
             val reconnectSessionNonce by repo.reconnectSessionNonce.collectAsStateWithLifecycle()
+            val updateState by repo.updateState.collectAsStateWithLifecycle()
+            val showUpdateDialog by repo.showUpdateDialog.collectAsStateWithLifecycle()
             val snackbarHostState = remember { SnackbarHostState() }
             val rootConfig = LocalConfiguration.current
             val rootDensity = LocalDensity.current
+            val lifecycleOwner = LocalLifecycleOwner.current
+
+            DisposableEffect(lifecycleOwner, repo) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        repo.retryPendingUpdateInstall()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
 
             // Report real device orientation on every rotation — including while Settings or Connections is open
             LaunchedEffect(
@@ -208,6 +226,7 @@ class MainActivity : ComponentActivity() {
                         activePc?.id,
                         reconnectSessionNonce,
                         currentRoute,
+                        settings.reconnectTimeoutEnabled,
                         settings.reconnectTimeoutSec,
                         settings.timeoutAppPackage,
                         selectorOpenedForCurrentDrop
@@ -229,6 +248,11 @@ class MainActivity : ComponentActivity() {
                             repo.connectToActivePc()
                         } else if (currentConn == ConnectionState.RECONNECTING) {
                             repo.triggerImmediateReconnect()
+                        }
+
+                        if (!settings.reconnectTimeoutEnabled) {
+                            reconnectCountdownSec = null
+                            return@LaunchedEffect
                         }
 
                         val totalSec = settings.reconnectTimeoutSec.coerceIn(1, 60)
@@ -333,6 +357,22 @@ class MainActivity : ComponentActivity() {
                             AskPromptDialog(
                                 prompt = prompt,
                                 onAnswer = { optionId -> repo.answerAsk(prompt.id, optionId) }
+                            )
+                        }
+
+                        if (showUpdateDialog && (
+                                updateState is AppUpdateState.Available ||
+                                updateState is AppUpdateState.Downloading ||
+                                updateState is AppUpdateState.ReadyToInstall ||
+                                updateState is AppUpdateState.Error
+                            )
+                        ) {
+                            UpdateAvailableDialog(
+                                state = updateState,
+                                onInstall = { rel -> repo.startUpdateInstall(rel) },
+                                onOpenInstallSettings = { repo.openInstallPermissionSettings(this@MainActivity) },
+                                onRetryInstall = { repo.retryPendingUpdateInstall() },
+                                onDismiss = { repo.dismissUpdateDialog() }
                             )
                         }
 

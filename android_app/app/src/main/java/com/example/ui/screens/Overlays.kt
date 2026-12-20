@@ -3,9 +3,12 @@ package com.example.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,8 +24,12 @@ import com.example.i18n.LocalStrings
 import com.example.model.*
 import com.example.ui.theme.AccentBlue
 import com.example.ui.theme.LocalDashColors
+import com.example.update.AppUpdateState
+import com.example.update.ReleaseInfo
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AskPromptDialog(
     prompt: AskPrompt,
@@ -53,7 +60,7 @@ fun AskPromptDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = prompt.title.ifBlank { "PC Prompt" },
+                    text = prompt.title.ifBlank { strings.pcPromptTitle },
                     color = colors.text,
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp,
@@ -76,9 +83,10 @@ fun AskPromptDialog(
             )
         },
         confirmButton = {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 prompt.options.forEach { opt ->
                     val btnColors = when (opt.style.lowercase()) {
@@ -248,6 +256,181 @@ fun ReminderAlertDialog(alert: ReminderAlert, onConfirm: () -> Unit) {
         confirmButton = {
             Button(onClick = onConfirm, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)) {
                 Text(strings.remConfirm, color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    )
+}
+
+@Composable
+fun UpdateAvailableDialog(
+    state: AppUpdateState,
+    onInstall: (ReleaseInfo) -> Unit,
+    onOpenInstallSettings: () -> Unit,
+    onRetryInstall: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalDashColors.current
+    val strings = LocalStrings.current
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.card,
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.SystemUpdate,
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(32.dp)
+            )
+        },
+        title = {
+            Text(
+                text = strings.updTitle,
+                color = colors.text,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                when (state) {
+                    is AppUpdateState.Available -> {
+                        Text(
+                            text = strings.updAvailable.replace("{v}", state.release.version),
+                            color = colors.text,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        if (state.release.notes.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 180.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.card2)
+                                    .padding(10.dp)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                Text(
+                                    text = state.release.notes,
+                                    color = colors.muted,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 18.sp
+                                )
+                            }
+                        }
+                    }
+                    is AppUpdateState.Downloading -> {
+                        Text(
+                            text = strings.updDownloading.replace("{v}", state.release.version),
+                            color = colors.text,
+                            fontSize = 14.sp
+                        )
+                        val prog = state.progress
+                        if (prog != null) {
+                            LinearProgressIndicator(
+                                progress = { prog },
+                                modifier = Modifier.fillMaxWidth(),
+                                color = colors.accent,
+                                trackColor = colors.line
+                            )
+                            Text(
+                                text = "${(prog * 100f).roundToInt()}%",
+                                color = colors.muted,
+                                fontSize = 12.sp
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = colors.accent,
+                                trackColor = colors.line
+                            )
+                        }
+                    }
+                    is AppUpdateState.ReadyToInstall -> {
+                        Text(
+                            text = if (state.needsPermission) {
+                                strings.updAllowInstall
+                            } else {
+                                strings.updAvailable.replace("{v}", state.release.version)
+                            },
+                            color = colors.text,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
+                        )
+                    }
+                    is AppUpdateState.Error -> {
+                        Text(
+                            text = strings.updFailed.replace("{err}", state.message),
+                            color = colors.crit,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
+                        )
+                    }
+                    else -> Unit
+                }
+            }
+        },
+        confirmButton = {
+            when (state) {
+                is AppUpdateState.Available -> {
+                    Button(
+                        onClick = { onInstall(state.release) },
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Color.White),
+                        modifier = Modifier.testTag("update_install_button")
+                    ) {
+                        Text(strings.updInstall)
+                    }
+                }
+                is AppUpdateState.ReadyToInstall -> {
+                    if (state.needsPermission) {
+                        Button(
+                            onClick = onOpenInstallSettings,
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Color.White),
+                            modifier = Modifier.testTag("update_permission_button")
+                        ) {
+                            Text(strings.updOpenSettings)
+                        }
+                    } else {
+                        Button(
+                            onClick = onRetryInstall,
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Color.White),
+                            modifier = Modifier.testTag("update_install_button")
+                        ) {
+                            Text(strings.updInstall)
+                        }
+                    }
+                }
+                is AppUpdateState.Error -> {
+                    val rel = state.release
+                    if (rel != null) {
+                        Button(
+                            onClick = { onInstall(rel) },
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Color.White)
+                        ) {
+                            Text(strings.retry)
+                        }
+                    } else {
+                        TextButton(onClick = onDismiss) {
+                            Text(strings.ok)
+                        }
+                    }
+                }
+                is AppUpdateState.Downloading -> Unit
+                else -> Unit
+            }
+        },
+        dismissButton = {
+            if (state !is AppUpdateState.Error || state.release != null) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("update_later_button")
+                ) {
+                    Text(strings.updLater, color = colors.muted)
+                }
             }
         }
     )

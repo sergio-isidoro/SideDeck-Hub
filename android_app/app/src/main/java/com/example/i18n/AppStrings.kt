@@ -315,6 +315,23 @@ data class AppStrings(
     val eventAlerts: String get() = more.eventAlerts
     val remDate: String get() = more.remDate
     val remTime: String get() = more.remTime
+    val disabled: String get() = more.disabled
+    val back: String get() = more.back
+    val pcNameLabel: String get() = more.pcNameLabel
+    val noBtDevicesFound: String get() = more.noBtDevicesFound
+    val pcPromptTitle: String get() = more.pcPromptTitle
+    val updTitle: String get() = more.updTitle
+    val updAutoCheck: String get() = more.updAutoCheck
+    val updCheckNow: String get() = more.updCheckNow
+    val updChecking: String get() = more.updChecking
+    val updLatest: String get() = more.updLatest
+    val updAvailable: String get() = more.updAvailable
+    val updInstall: String get() = more.updInstall
+    val updDownloading: String get() = more.updDownloading
+    val updLater: String get() = more.updLater
+    val updAllowInstall: String get() = more.updAllowInstall
+    val updOpenSettings: String get() = more.updOpenSettings
+    val updFailed: String get() = more.updFailed
 }
 
 /** the newer texts (reminders, pictures, notes, alerts): apart, so AppStrings stays under the JVM's 255 parameter slots */
@@ -396,7 +413,24 @@ data class MoreStrings(
     val noteEmpty: String = "No notes yet",
     val eventAlerts: String = "Calendar and reminder notices",
     val remDate: String = "Date",
-    val remTime: String = "Time"
+    val remTime: String = "Time",
+    val disabled: String = "Disabled",
+    val back: String = "Back",
+    val pcNameLabel: String = "PC Name",
+    val noBtDevicesFound: String = "No paired Bluetooth devices found in Android settings.",
+    val pcPromptTitle: String = "PC Prompt",
+    val updTitle: String = "Updates",
+    val updAutoCheck: String = "Check for new versions",
+    val updCheckNow: String = "Check now",
+    val updChecking: String = "Checking…",
+    val updLatest: String = "You have the latest version.",
+    val updAvailable: String = "SideDeck Hub {v} is available.",
+    val updInstall: String = "Install",
+    val updDownloading: String = "Downloading and checking the new version…",
+    val updLater: String = "Later",
+    val updAllowInstall: String = "Allow installing apps from this source in Android settings to finish updating.",
+    val updOpenSettings: String = "Allow installs",
+    val updFailed: String = "Update check failed"
 )
 
 object StringsCatalog {
@@ -722,7 +756,24 @@ object StringsCatalog {
             noteEmpty = "No notes yet",
             eventAlerts = "Calendar and reminder notices",
             remDate = "Date",
-            remTime = "Time"
+            remTime = "Time",
+            disabled = "Disabled",
+            back = "Back",
+            pcNameLabel = "PC Name",
+            noBtDevicesFound = "No paired Bluetooth devices found in Android settings.",
+            pcPromptTitle = "PC Prompt",
+            updTitle = "Updates",
+            updAutoCheck = "Check for new versions",
+            updCheckNow = "Check now",
+            updChecking = "Checking…",
+            updLatest = "You have the latest version.",
+            updAvailable = "SideDeck Hub {v} is available.",
+            updInstall = "Install",
+            updDownloading = "Downloading and checking the new version…",
+            updLater = "Later",
+            updAllowInstall = "Allow installing apps from this source in Android settings to finish updating.",
+            updOpenSettings = "Allow installs",
+            updFailed = "Update check failed"
         ),
 )
 
@@ -1016,7 +1067,24 @@ object StringsCatalog {
             noteEmpty = "Ainda sem notas",
             eventAlerts = "Avisos de calendário e lembretes",
             remDate = "Data",
-            remTime = "Hora"
+            remTime = "Hora",
+            disabled = "Desativado",
+            back = "Voltar",
+            pcNameLabel = "Nome do PC",
+            noBtDevicesFound = "Nenhum dispositivo Bluetooth emparelhado encontrado nas definições do Android.",
+            pcPromptTitle = "Pedido do PC",
+            updTitle = "Atualizações",
+            updAutoCheck = "Procurar novas versões",
+            updCheckNow = "Procurar agora",
+            updChecking = "A procurar…",
+            updLatest = "Tem a versão mais recente.",
+            updAvailable = "O SideDeck Hub {v} está disponível.",
+            updInstall = "Instalar",
+            updDownloading = "A transferir e a verificar a nova versão…",
+            updLater = "Mais tarde",
+            updAllowInstall = "Permita instalar aplicações desta fonte nas definições do Android para concluir a atualização.",
+            updOpenSettings = "Permitir instalação",
+            updFailed = "Falha ao verificar atualizações"
         ),
 )
 
@@ -1286,7 +1354,24 @@ object StringsCatalog {
             noteEmpty = "Aún no hay notas",
             eventAlerts = "Avisos de calendario y recordatorios",
             remDate = "Fecha",
-            remTime = "Hora"
+            remTime = "Hora",
+            disabled = "Desactivado",
+            back = "Atrás",
+            pcNameLabel = "Nombre del PC",
+            noBtDevicesFound = "No se encontraron dispositivos Bluetooth emparejados en los ajustes de Android.",
+            pcPromptTitle = "Solicitud del PC",
+            updTitle = "Actualizaciones",
+            updAutoCheck = "Buscar nuevas versiones",
+            updCheckNow = "Buscar ahora",
+            updChecking = "Buscando…",
+            updLatest = "Tiene la versión más reciente.",
+            updAvailable = "SideDeck Hub {v} está disponible.",
+            updInstall = "Instalar",
+            updDownloading = "Descargando y comprobando la nueva versión…",
+            updLater = "Más tarde",
+            updAllowInstall = "Permita instalar aplicaciones de esta fuente en los ajustes de Android para completar la actualización.",
+            updOpenSettings = "Permitir instalación",
+            updFailed = "Error al buscar actualizaciones"
         ),
 )
 
@@ -1539,7 +1624,24 @@ object StringsCatalog {
             noteEmpty = "Pas encore de notes",
             eventAlerts = "Alertes de calendrier et rappels",
             remDate = "Date",
-            remTime = "Heure"
+            remTime = "Heure",
+            disabled = "Désactivé",
+            back = "Retour",
+            pcNameLabel = "Nom du PC",
+            noBtDevicesFound = "Aucun appareil Bluetooth associé trouvé dans les paramètres Android.",
+            pcPromptTitle = "Demande du PC",
+            updTitle = "Mises à jour",
+            updAutoCheck = "Rechercher de nouvelles versions",
+            updCheckNow = "Vérifier maintenant",
+            updChecking = "Vérification…",
+            updLatest = "Vous avez la dernière version.",
+            updAvailable = "SideDeck Hub {v} est disponible.",
+            updInstall = "Installer",
+            updDownloading = "Téléchargement et vérification de la nouvelle version…",
+            updLater = "Plus tard",
+            updAllowInstall = "Autorisez l'installation d'applications depuis cette source dans les paramètres Android pour terminer la mise à jour.",
+            updOpenSettings = "Autoriser l'installation",
+            updFailed = "Échec de la vérification"
         ),
 )
 
@@ -1794,7 +1896,24 @@ object StringsCatalog {
             noteEmpty = "Noch keine Notizen",
             eventAlerts = "Kalender- und Erinnerungshinweise",
             remDate = "Datum",
-            remTime = "Uhrzeit"
+            remTime = "Uhrzeit",
+            disabled = "Deaktiviert",
+            back = "Zurück",
+            pcNameLabel = "PC-Name",
+            noBtDevicesFound = "Keine gekoppelten Bluetooth-Geräte in den Android-Einstellungen gefunden.",
+            pcPromptTitle = "PC-Anfrage",
+            updTitle = "Updates",
+            updAutoCheck = "Nach neuen Versionen suchen",
+            updCheckNow = "Jetzt suchen",
+            updChecking = "Suche läuft…",
+            updLatest = "Sie haben die neueste Version.",
+            updAvailable = "SideDeck Hub {v} ist verfügbar.",
+            updInstall = "Installieren",
+            updDownloading = "Neue Version wird heruntergeladen und geprüft…",
+            updLater = "Später",
+            updAllowInstall = "Erlaube die Installation aus dieser Quelle in den Android-Einstellungen, um das Update abzuschließen.",
+            updOpenSettings = "Installation erlauben",
+            updFailed = "Update-Prüfung fehlgeschlagen"
         ),
 )
 
@@ -2049,7 +2168,24 @@ object StringsCatalog {
             noteEmpty = "Ancora nessuna nota",
             eventAlerts = "Avvisi di calendario e promemoria",
             remDate = "Data",
-            remTime = "Ora"
+            remTime = "Ora",
+            disabled = "Disattivato",
+            back = "Indietro",
+            pcNameLabel = "Nome PC",
+            noBtDevicesFound = "Nessun dispositivo Bluetooth abbinato trovato nelle impostazioni Android.",
+            pcPromptTitle = "Richiesta dal PC",
+            updTitle = "Aggiornamenti",
+            updAutoCheck = "Cerca nuove versioni",
+            updCheckNow = "Cerca ora",
+            updChecking = "Ricerca in corso…",
+            updLatest = "Hai la versione più recente.",
+            updAvailable = "SideDeck Hub {v} è disponibile.",
+            updInstall = "Installa",
+            updDownloading = "Download e verifica della nuova versione…",
+            updLater = "Più tardi",
+            updAllowInstall = "Consenti l'installazione di app da questa origine nelle impostazioni Android per completare l'aggiornamento.",
+            updOpenSettings = "Consenti installazione",
+            updFailed = "Controllo aggiornamenti non riuscito"
         ),
 )
 }

@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.PowerManager
+import com.example.BuildConfig
 import java.io.IOException
 import com.example.i18n.StringsCatalog
 import com.example.layout.GridPacker
@@ -18,9 +19,14 @@ import com.example.service.NotificationHelper
 import com.example.transport.BluetoothRfcommLink
 import com.example.transport.Link
 import com.example.transport.WifiWebSocketLink
+import com.example.update.AppUpdateState
+import com.example.update.AppUpdater
+import com.example.update.ReleaseInfo
+import com.example.update.VersionComparator
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.*
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -47,12 +53,14 @@ data class SnackbarMessage(
 class PcRepository(private val appContext: Context) {
 
     companion object {
-        const val APP_VERSION = "1.0.0"
+        val APP_VERSION: String = BuildConfig.VERSION_NAME
         private const val FG_PING_INTERVAL_MS = 1_000L
         private const val BG_PING_INTERVAL_MS = 2_000L
         private const val FG_DEAD_LINK_TIMEOUT_MS = 3_000L
         private const val BG_DEAD_LINK_TIMEOUT_MS = 15_000L
         private const val CONNECT_ATTEMPT_TIMEOUT_MS = 3_000L
+        private const val MAX_WIFI_ATTEMPT_TIMEOUT_MS = 12_000L
+        private const val MEDIA_PART_STALE_MS = 60_000L
         private const val HEARTBEAT_TICK_MS = 500L
         private const val UI_THROTTLE_MS = 250L // Max 4 UI updates/sec per widget
     }
@@ -63,6 +71,7 @@ class PcRepository(private val appContext: Context) {
     )
 
     private val store = SettingsStore(appContext)
+    private val appUpdater = AppUpdater(appContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val frameDecoder = FrameDecoder()
     private val backoff = ReconnectBackoff()
@@ -85,6 +94,7 @@ class PcRepository(private val appContext: Context) {
     private var lastTransportAttempted: TransportKind = TransportKind.NONE
     @Volatile
     private var userWantsConnected: Boolean = false
+    val isConnectionDesired: Boolean get() = userWantsConnected
     @Volatile
     private var isAppInForeground: Boolean = true
     @Volatile
@@ -121,6 +131,7 @@ class PcRepository(private val appContext: Context) {
     private var layoutSaveDebounceJob: Job? = null
     private var pomodoroTickerJob: Job? = null
     private var pairingJob: Job? = null
+    private var updateJob: Job? = null
 
     // --- Public StateFlows ---
 
@@ -198,8 +209,12 @@ class PcRepository(private val appContext: Context) {
     private val mediaDir by lazy { java.io.File(appContext.filesDir, "media").apply { mkdirs() } }
     private val _mediaReady = MutableStateFlow<Set<String>>(emptySet())
     val mediaReady: StateFlow<Set<String>> = _mediaReady.asStateFlow()
+    private class PendingMediaTransfer(total: Int, @Volatile var updatedAtMs: Long) {
+        val parts: Array<ByteArray?> = arrayOfNulls(total)
+    }
+
     private val mediaAsked = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private val mediaParts = java.util.concurrent.ConcurrentHashMap<String, Array<ByteArray?>>()
+    private val mediaParts = java.util.concurrent.ConcurrentHashMap<String, PendingMediaTransfer>()
 
     fun mediaFile(id: String): java.io.File? =
         if (MEDIA_ID.matches(id)) java.io.File(mediaDir, id).takeIf { it.isFile } else null
@@ -216,16 +231,33 @@ class PcRepository(private val appContext: Context) {
         }
     }
 
+    private fun pruneStaleMediaTransfers(now: Long) {
+        mediaParts.entries.removeIf { now - it.value.updatedAtMs > MEDIA_PART_STALE_MS }
+    }
+
     private fun handleMediaPiece(m: IncomingMessage.Media) {
         if (!MEDIA_ID.matches(m.id) || m.error != null || m.n !in 1..1024 || m.i !in 0 until m.n) return
-        val parts = mediaParts.getOrPut(m.id) { arrayOfNulls(m.n) }
-        if (parts.size != m.n) return
-        parts[m.i] = try { android.util.Base64.decode(m.data, android.util.Base64.DEFAULT) } catch (_: Exception) { return }
-        if (parts.any { it == null }) return
-        mediaParts.remove(m.id)
+        val now = System.currentTimeMillis()
+        pruneStaleMediaTransfers(now)
+        val decoded = try { android.util.Base64.decode(m.data, android.util.Base64.DEFAULT) } catch (_: Exception) { return }
+        val transfer = mediaParts.compute(m.id) { _, existing ->
+            if (existing != null && existing.parts.size == m.n) existing
+            else PendingMediaTransfer(m.n, now)
+        } ?: return
+        val completed: List<ByteArray>? = synchronized(transfer) {
+            transfer.updatedAtMs = now
+            transfer.parts[m.i] = decoded
+            if (transfer.parts.all { it != null }) {
+                transfer.parts.map { it!! }
+            } else {
+                null
+            }
+        }
+        if (completed == null) return
+        mediaParts.remove(m.id, transfer)
         try {
             val tmp = java.io.File(mediaDir, m.id + ".part")
-            tmp.outputStream().use { o -> parts.forEach { o.write(it!!) } }
+            tmp.outputStream().use { o -> completed.forEach { o.write(it) } }
             if (!tmp.renameTo(java.io.File(mediaDir, m.id))) tmp.delete()
             _mediaReady.value = _mediaReady.value + m.id
         } catch (_: Exception) {
@@ -241,8 +273,13 @@ class PcRepository(private val appContext: Context) {
     fun confirmReminder(key: String) { _reminderAlerts.value = _reminderAlerts.value.filterNot { it.key == key } }
 
     private fun remindersTick() {
-        if (!_settings.value.eventAlerts) return
         val now = System.currentTimeMillis()
+        // Countdown timers fire even when calendar/reminder event alerts are disabled.
+        _modes.value.flatMap { it.widgets }.filter { it.type == WidgetType.TIMER && it.tmr?.mode != "up" }.forEach { w ->
+            val end = w.tmr?.run?.end
+            if (end != null && end <= now) scope.launch { timerDone(w.id) }
+        }
+        if (!_settings.value.eventAlerts) return
         val strings = StringsCatalog.forLang(_settings.value.languageOverride)
         val fired = reminderPrefs.all
         val edit = reminderPrefs.edit()
@@ -263,10 +300,6 @@ class PcRepository(private val appContext: Context) {
                     else if (r.before > 0 && now < at && now >= at - r.before * 60_000L && !fired.containsKey("$key|pre")) fire("$key|pre", title, r.text, at, false, false)
                 }
             }
-        }
-        _modes.value.flatMap { it.widgets }.filter { it.type == WidgetType.TIMER && it.tmr?.mode != "up" }.forEach { w ->
-            val end = w.tmr?.run?.end
-            if (end != null && end <= now) scope.launch { timerDone(w.id) }
         }
         // the calendar's events: a notice the minutes before each one that the PC sets (Settings › Data on the PC)
         _calendarInfo.value?.takeIf { it.notice > 0 }?.let { cal ->
@@ -310,6 +343,12 @@ class PcRepository(private val appContext: Context) {
     private val _reconnectSessionNonce = MutableStateFlow(0L)
     val reconnectSessionNonce: StateFlow<Long> = _reconnectSessionNonce.asStateFlow()
 
+    private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
+    val updateState: StateFlow<AppUpdateState> = _updateState.asStateFlow()
+
+    private val _showUpdateDialog = MutableStateFlow(false)
+    val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
+
     init {
         scope.launch {
             deviceId = store.getOrCreateDeviceId()
@@ -338,20 +377,34 @@ class PcRepository(private val appContext: Context) {
 
             _initialized.value = true
 
-            // the pictures already here, and the reminders' clock (every 20 s while the app runs)
+            // the pictures already here, and the reminders/timers clock (every 5 s while the app runs)
             launch(Dispatchers.IO) {
                 _mediaReady.value = mediaDir.listFiles()?.map { it.name }?.filter { MEDIA_ID.matches(it) }?.toSet().orEmpty()
             }
             launch {
                 while (true) {
                     try { remindersTick() } catch (_: Exception) { }
-                    delay(20_000L)
+                    delay(5_000L)
                 }
             }
 
             // Auto-connect if we have a paired PC
             if (selectedPc != null) {
                 connectToActivePc()
+            }
+
+            // Periodic GitHub Releases update check (every 12 h when enabled)
+            launch {
+                delay(3_000L)
+                while (isActive) {
+                    if (_settings.value.autoUpdateCheck) {
+                        val elapsed = System.currentTimeMillis() - store.loadLastUpdateCheckMs()
+                        if (elapsed >= AppUpdater.CHECK_INTERVAL_MS) {
+                            checkForUpdatesInternal(manual = false)
+                        }
+                    }
+                    delay(AppUpdater.CHECK_INTERVAL_MS)
+                }
             }
         }
     }
@@ -394,6 +447,145 @@ class PcRepository(private val appContext: Context) {
         scope.launch { store.saveSettings(next) }
         if (prev.fitToScreen != next.fitToScreen) {
             refreshAndSendScreen(forceSend = false)
+        }
+        if (!prev.autoUpdateCheck && next.autoUpdateCheck) {
+            scope.launch {
+                val elapsed = System.currentTimeMillis() - store.loadLastUpdateCheckMs()
+                if (elapsed >= AppUpdater.CHECK_INTERVAL_MS) {
+                    checkForUpdatesInternal(manual = false)
+                }
+            }
+        }
+    }
+
+    // --- App Self-Updates (GitHub Releases) ---
+
+    fun checkForUpdates(manual: Boolean = true) {
+        val cur = _updateState.value
+        if (cur is AppUpdateState.Downloading || cur is AppUpdateState.Checking) return
+        if (manual && cur is AppUpdateState.ReadyToInstall) {
+            _showUpdateDialog.value = true
+            return
+        }
+        if (updateJob?.isActive == true) return
+        updateJob = scope.launch {
+            checkForUpdatesInternal(manual)
+        }
+    }
+
+    private suspend fun checkForUpdatesInternal(manual: Boolean) {
+        val cur = _updateState.value
+        if (cur is AppUpdateState.Downloading || cur is AppUpdateState.ReadyToInstall) return
+        if (manual) {
+            _updateState.value = AppUpdateState.Checking
+        }
+        try {
+            val release = withContext(Dispatchers.IO) { appUpdater.fetchLatestRelease() }
+            val now = System.currentTimeMillis()
+            store.saveLastUpdateCheckMs(now)
+            val hasApk = !release.apkUrl.isNullOrBlank()
+            if (release.version.isNotBlank() &&
+                VersionComparator.isNewer(release.version, APP_VERSION) &&
+                hasApk
+            ) {
+                _updateState.value = AppUpdateState.Available(release, now)
+                val dismissed = store.loadDismissedUpdateVersion()
+                if (manual || dismissed != release.version) {
+                    _showUpdateDialog.value = true
+                }
+            } else {
+                _updateState.value = AppUpdateState.UpToDate(now)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (manual) {
+                _updateState.value = AppUpdateState.Error(e.message ?: "Update check failed")
+            }
+        }
+    }
+
+    fun openUpdateDialog() {
+        _showUpdateDialog.value = true
+    }
+
+    fun dismissUpdateDialog() {
+        _showUpdateDialog.value = false
+        val cur = _updateState.value
+        when (cur) {
+            is AppUpdateState.Available -> {
+                scope.launch { store.saveDismissedUpdateVersion(cur.release.version) }
+            }
+            is AppUpdateState.Error -> {
+                val rel = cur.release
+                if (rel != null) {
+                    _updateState.value = AppUpdateState.Available(rel, System.currentTimeMillis())
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    fun startUpdateInstall(release: ReleaseInfo) {
+        val cur = _updateState.value
+        if (cur is AppUpdateState.Downloading) {
+            _showUpdateDialog.value = true
+            return
+        }
+        updateJob?.cancel()
+        updateJob = scope.launch {
+            _showUpdateDialog.value = true
+            _updateState.value = AppUpdateState.Downloading(release, null)
+            try {
+                val apkFile = withContext(Dispatchers.IO) {
+                    appUpdater.downloadAndVerifyApk(release) { progress ->
+                        _updateState.value = AppUpdateState.Downloading(release, progress)
+                    }
+                }
+                if (appUpdater.canRequestPackageInstalls()) {
+                    _updateState.value = AppUpdateState.ReadyToInstall(
+                        release = release,
+                        apkPath = apkFile.absolutePath,
+                        needsPermission = false
+                    )
+                    val launched = withContext(Dispatchers.Main) {
+                        appUpdater.launchApkInstaller(appContext, apkFile)
+                    }
+                    if (launched) {
+                        _showUpdateDialog.value = false
+                    } else {
+                        _updateState.value = AppUpdateState.Error("Unable to start installer", release)
+                    }
+                } else {
+                    _updateState.value = AppUpdateState.ReadyToInstall(
+                        release = release,
+                        apkPath = apkFile.absolutePath,
+                        needsPermission = true
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _updateState.value = AppUpdateState.Error(e.message ?: "Download failed", release)
+            }
+        }
+    }
+
+    fun openInstallPermissionSettings(context: Context) {
+        appUpdater.openInstallPermissionSettings(context)
+    }
+
+    fun retryPendingUpdateInstall() {
+        val cur = _updateState.value as? AppUpdateState.ReadyToInstall ?: return
+        if (!appUpdater.canRequestPackageInstalls()) return
+        val apkFile = File(cur.apkPath)
+        if (!apkFile.isFile) {
+            _updateState.value = AppUpdateState.Available(cur.release, System.currentTimeMillis())
+            return
+        }
+        _updateState.value = cur.copy(needsPermission = false)
+        if (appUpdater.launchApkInstaller(appContext, apkFile)) {
+            _showUpdateDialog.value = false
         }
     }
 
@@ -481,92 +673,6 @@ class PcRepository(private val appContext: Context) {
      * Try each IP of h first (2s timeout each), then ws(s)://NAME.local:PORT/ws.
      * Shows the 6-digit code while connecting, sends "pair": CODE in hello,
      * awaits auth: approved + token, persists PC and switches to it.
-     */
-    fun pairWithQr(payload: QrPairPayload, onSuccess: () -> Unit = {}) {
-        pairingJob?.cancel()
-        pairingJob = scope.launch {
-            _pairingStatus.value = PairingStatus(
-                active = true,
-                code = payload.code,
-                statusText = "Connecting…"
-            )
-            val link = WifiWebSocketLink(
-                candidateUrls = payload.candidateWebSocketUrls(),
-                https = payload.https,
-                certFingerprint = payload.fingerprint,
-                allowedHostnames = payload.allowedHostnames(),
-                connectTimeoutMs = 2000L
-            )
-            try {
-                link.connect()
-                val lang = StringsCatalog.resolveLangCode(_settings.value.languageOverride)
-                val hello = ProtocolCodec.encodeHello(
-                    appVersion = APP_VERSION,
-                    deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
-                    deviceId = deviceId,
-                    lang = lang,
-                    pairCode = payload.code
-                )
-                link.send(hello)
-
-                var approvedToken: String? = null
-                var pcName = payload.mdnsName ?: payload.hosts.firstOrNull() ?: "Windows PC"
-                withTimeout(20_000L) {
-                    link.incoming.collect { raw ->
-                        when (val msg = ProtocolCodec.parseIncoming(raw)) {
-                            is IncomingMessage.Auth -> {
-                                when (msg.state) {
-                                    "approved" -> {
-                                        approvedToken = msg.token
-                                        throw CancellationException("PAIRED_OK")
-                                    }
-                                    "denied" -> {
-                                        throw IllegalStateException(msg.msg.ifBlank { "Pairing refused by PC" })
-                                    }
-                                    else -> {
-                                        _pairingStatus.value = _pairingStatus.value.copy(
-                                            statusText = msg.msg.ifBlank { "Waiting for PC…" }
-                                        )
-                                    }
-                                }
-                            }
-                            is IncomingMessage.Hello -> {
-                                if (msg.info.host.isNotBlank()) pcName = msg.info.host
-                            }
-                            else -> Unit
-                        }
-                    }
-                }
-            } catch (e: CancellationException) {
-                if (e.message == "PAIRED_OK") {
-                    // Handled below
-                } else {
-                    link.close()
-                    _pairingStatus.value = PairingStatus()
-                    return@launch
-                }
-            } catch (e: Throwable) {
-                link.close()
-                _pairingStatus.value = PairingStatus(
-                    active = true,
-                    code = payload.code,
-                    error = e.message ?: "Pairing failed"
-                )
-                return@launch
-            }
-
-            // Close pairing probe and persist the paired PC, then start normal managed session
-            val connectedHost = link.connectedHost ?: payload.hosts.firstOrNull() ?: payload.mdnsName
-            link.close()
-
-            // Re-read token from closure? Let's capture properly via local ref — actually let's refactor cleanly below!
-            _pairingStatus.value = PairingStatus()
-            onSuccess()
-        }
-    }
-
-    /**
-     * Proper implementation of QR pairing that persists the received token & host name cleanly.
      */
     fun startQrPairing(payload: QrPairPayload, onSuccess: () -> Unit = {}) {
         pairingJob?.cancel()
@@ -788,15 +894,16 @@ class PcRepository(private val appContext: Context) {
                 }
                 currentLink = link
 
+                val attemptTimeoutMs = attemptTimeoutFor(pc, chosenTransport)
                 var wasDenied = false
                 try {
-                    val connected = withTimeoutOrNull(CONNECT_ATTEMPT_TIMEOUT_MS) {
+                    val connected = withTimeoutOrNull(attemptTimeoutMs) {
                         link.connect()
                         true
                     } ?: false
                     if (!connected) {
                         link.close()
-                        throw IOException("Connection attempt timed out after ${CONNECT_ATTEMPT_TIMEOUT_MS}ms")
+                        throw IOException("Connection attempt timed out after ${attemptTimeoutMs}ms")
                     }
 
                     // Socket is open, but do NOT mark CONNECTED yet:
@@ -865,6 +972,14 @@ class PcRepository(private val appContext: Context) {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
+    private fun attemptTimeoutFor(pc: PairedPc, kind: TransportKind): Long = when (kind) {
+        TransportKind.WIFI -> {
+            val candidateCount = (listOfNotNull(pc.wifiHost) + pc.wifiHosts).distinct().size.coerceAtLeast(1)
+            (candidateCount * 2_200L).coerceIn(CONNECT_ATTEMPT_TIMEOUT_MS, MAX_WIFI_ATTEMPT_TIMEOUT_MS)
+        }
+        else -> CONNECT_ATTEMPT_TIMEOUT_MS
+    }
+
     private fun createLink(pc: PairedPc, kind: TransportKind): Link? = when (kind) {
         TransportKind.WIFI -> {
             val scheme = if (pc.wifiHttps) "wss" else "ws"
@@ -879,7 +994,7 @@ class PcRepository(private val appContext: Context) {
                 certFingerprint = pc.certFingerprint,
                 allowedHostnames = hosts.toSet(),
                 connectTimeoutMs = 2000L,
-                attemptTimeoutMs = CONNECT_ATTEMPT_TIMEOUT_MS
+                attemptTimeoutMs = attemptTimeoutFor(pc, kind)
             )
         }
         TransportKind.BLUETOOTH -> {
@@ -1239,7 +1354,8 @@ class PcRepository(private val appContext: Context) {
         val list = _activeAsks.value.filterNot { it.id == prompt.id } + prompt
         _activeAsks.value = list
         if (!isAppInForeground) {
-            NotificationHelper.showAskNotification(appContext, prompt)
+            val strings = StringsCatalog.forLang(_settings.value.languageOverride)
+            NotificationHelper.showAskNotification(appContext, prompt, fallbackTitle = strings.pcPromptTitle)
         }
         NotificationHelper.vibrateAlert(appContext, strong = false)
     }
@@ -1616,8 +1732,13 @@ class PcRepository(private val appContext: Context) {
         if (saved.running && saved.targetEpochMs > 0L) {
             val remaining = ((saved.targetEpochMs - System.currentTimeMillis()) / 1000L).toInt()
             if (remaining > 0) {
+                val pomoWidget = _modes.value.asSequence()
+                    .flatMap { it.widgets.asSequence() }
+                    .firstOrNull { it.type == WidgetType.POMODORO }
+                val workMin = pomoWidget?.effectiveWorkMin() ?: 25
+                val breakMin = pomoWidget?.effectiveBreakMin() ?: 5
                 _pomodoroState.value = saved.copy(remainingSec = remaining)
-                startPomodoroTicker(workMin = 25, breakMin = 5)
+                startPomodoroTicker(workMin = workMin, breakMin = breakMin)
             } else {
                 _pomodoroState.value = saved.copy(running = false, remainingSec = 0, targetEpochMs = 0L)
             }
@@ -1724,6 +1845,7 @@ class PcRepository(private val appContext: Context) {
 
     private fun resetSessionData() {
         frameDecoder.clearAll()
+        mediaParts.clear()
         _authState.value = AuthState.Idle
         _pcHello.value = null
         _catalog.value = emptyList()

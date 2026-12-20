@@ -12,7 +12,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -35,6 +36,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -101,6 +104,7 @@ fun DashboardScreen(
     val diagnostics by repository.diagnostics.collectAsStateWithLifecycle()
     val pomodoroState by repository.pomodoroState.collectAsStateWithLifecycle()
     val activeAsks by repository.activeAsks.collectAsStateWithLifecycle()
+    val reminderAlerts by repository.reminderAlerts.collectAsStateWithLifecycle()
     val mediaReady by repository.mediaReady.collectAsStateWithLifecycle()
     val clipInfo by repository.clipInfo.collectAsStateWithLifecycle()
     val recentInfo by repository.recentInfo.collectAsStateWithLifecycle()
@@ -143,33 +147,48 @@ fun DashboardScreen(
     var showPcMenu by remember { mutableStateOf(false) }
     var pendingConfirmAction by remember { mutableStateOf<ActionItem?>(null) }
 
-    // Floating top bar: auto-hides 5 s after last touch; stays visible while menu/dialog open or connection lost
-    var topBarVisible by remember { mutableStateOf(true) }
+    // Floating top bar: hidden by default; revealed only by a 1 s press-and-hold,
+    // auto-hides 5 s after last touch, and never shows during app notifications or confirmations
+    var topBarVisible by remember { mutableStateOf(false) }
     var topBarInteractionTick by remember { mutableIntStateOf(0) }
 
-    val keepTopBarVisible = showPcMenu ||
-        pendingConfirmAction != null ||
+    val suppressTopBar = pendingConfirmAction != null ||
         activeAsks.isNotEmpty() ||
-        activePc == null ||
-        connState != ConnectionState.CONNECTED ||
+        reminderAlerts.isNotEmpty() ||
         authState is AuthState.Pending ||
         authState is AuthState.Denied
 
-    LaunchedEffect(topBarVisible, keepTopBarVisible, topBarInteractionTick) {
-        if (keepTopBarVisible) {
-            topBarVisible = true
-        } else if (topBarVisible) {
+    LaunchedEffect(suppressTopBar) {
+        if (suppressTopBar) {
+            topBarVisible = false
+            showPcMenu = false
+        }
+    }
+
+    LaunchedEffect(topBarVisible, showPcMenu, suppressTopBar, topBarInteractionTick) {
+        if (suppressTopBar) {
+            topBarVisible = false
+        } else if (topBarVisible && !showPcMenu) {
             delay(5_000L)
             topBarVisible = false
         }
     }
 
     val revealTopBar: () -> Unit = {
-        topBarVisible = true
-        topBarInteractionTick++
+        if (!suppressTopBar) {
+            topBarVisible = true
+            topBarInteractionTick++
+        }
     }
     val touchTopBar: () -> Unit = {
         topBarInteractionTick++
+    }
+    val canRevealTopBar by rememberUpdatedState(!topBarVisible && !suppressTopBar)
+    val onLongHoldReveal by rememberUpdatedState {
+        if (settings.vibrateOnTouch) {
+            NotificationHelper.vibrateClick(context)
+        }
+        revealTopBar()
     }
 
     // Check Android system "remove animations" setting
@@ -263,6 +282,13 @@ fun DashboardScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
+            .pointerInput(Unit) {
+                detectLongHoldToReveal(
+                    holdDurationMs = 1_000L,
+                    canReveal = { canRevealTopBar },
+                    onReveal = { onLongHoldReveal() }
+                )
+            }
     ) {
         // The active profile's actions in a bar above the grid, in the page (not floating over the widgets: it covered
         // their first row); the grid takes the height under it
@@ -353,9 +379,6 @@ fun DashboardScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(bottom = gapDp)
-                        .pointerInput(Unit) {
-                            detectTapGestures { revealTopBar() }
-                        }
                         .testTag("empty_mode_card"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -422,9 +445,7 @@ fun DashboardScreen(
                                 ) { pageIdx ->
                                     val page = pages.getOrNull(pageIdx)
                                     Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .pointerInput(Unit) { detectTapGestures { revealTopBar() } },
+                                        modifier = Modifier.fillMaxSize(),
                                         contentAlignment = Alignment.TopStart
                                     ) {
                                         StaticGridCanvas(
@@ -436,8 +457,7 @@ fun DashboardScreen(
                                             liveData = liveData,
                                             textScale = textScale,
                                             reduceMotion = reduceMotion,
-                                            callbacks = callbacks,
-                                            onTapEmptySpace = revealTopBar
+                                            callbacks = callbacks
                                         )
                                     }
                                 }
@@ -452,8 +472,7 @@ fun DashboardScreen(
                                         Box(
                                             modifier = Modifier
                                                 .width(availW.dp)
-                                                .fillMaxHeight()
-                                                .pointerInput(Unit) { detectTapGestures { revealTopBar() } },
+                                                .fillMaxHeight(),
                                             contentAlignment = Alignment.TopStart
                                         ) {
                                             StaticGridCanvas(
@@ -465,8 +484,7 @@ fun DashboardScreen(
                                                 liveData = liveData,
                                                 textScale = textScale,
                                                 reduceMotion = reduceMotion,
-                                                callbacks = callbacks,
-                                                onTapEmptySpace = revealTopBar
+                                                callbacks = callbacks
                                             )
                                         }
                                     }
@@ -521,9 +539,7 @@ fun DashboardScreen(
                             ) { pageIdx ->
                                 val page = pages.getOrNull(pageIdx)
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .pointerInput(Unit) { detectTapGestures { revealTopBar() } },
+                                    modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.TopStart
                                 ) {
                                     StaticGridCanvas(
@@ -535,8 +551,7 @@ fun DashboardScreen(
                                         liveData = liveData,
                                         textScale = textScale,
                                         reduceMotion = reduceMotion,
-                                        callbacks = callbacks,
-                                        onTapEmptySpace = revealTopBar
+                                        callbacks = callbacks
                                     )
                                 }
                             }
@@ -574,7 +589,6 @@ fun DashboardScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .verticalScroll(rememberScrollState())
-                                .pointerInput(Unit) { detectTapGestures { revealTopBar() } }
                                 .padding(bottom = gapDp)
                         ) {
                             StaticGridCanvas(
@@ -586,8 +600,7 @@ fun DashboardScreen(
                                 liveData = liveData,
                                 textScale = textScale,
                                 reduceMotion = reduceMotion,
-                                callbacks = callbacks,
-                                onTapEmptySpace = revealTopBar
+                                callbacks = callbacks
                             )
                         }
                     }
@@ -596,29 +609,15 @@ fun DashboardScreen(
         }
         }
 
-        // Top-edge tap zone to reveal the floating top bar when hidden
-        if (!topBarVisible) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .then(if (!settings.fullscreen) Modifier.statusBarsPadding() else Modifier)
-                    .height(28.dp)
-                    .pointerInput(Unit) {
-                        detectTapGestures { revealTopBar() }
-                    }
-                    .testTag("top_bar_reveal_zone")
-            )
-        }
-
         // Floating translucent 1-line top bar + banners overlay at Alignment.TopCenter
+        val showFloatingTopBar = topBarVisible && !suppressTopBar
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
         ) {
             AnimatedVisibility(
-                visible = topBarVisible,
+                visible = showFloatingTopBar,
                 enter = if (reduceMotion) {
                     EnterTransition.None
                 } else {
@@ -703,6 +702,7 @@ fun DashboardScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(if (!showFloatingTopBar && !settings.fullscreen) Modifier.statusBarsPadding() else Modifier)
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(colors.card.copy(alpha = 0.94f))
@@ -736,6 +736,7 @@ fun DashboardScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(if (!showFloatingTopBar && !settings.fullscreen) Modifier.statusBarsPadding() else Modifier)
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(colors.card.copy(alpha = 0.95f))
@@ -1125,33 +1126,14 @@ private fun StaticGridCanvas(
     liveData: WidgetLiveData,
     textScale: Float,
     reduceMotion: Boolean,
-    callbacks: WidgetCallbacks,
-    onTapEmptySpace: () -> Unit
+    callbacks: WidgetCallbacks
 ) {
-    val density = LocalDensity.current
     val totalHeight = if (totalRows <= 0) 120.dp else rowHeightDp * totalRows + gapDp * (totalRows - 1)
-    val cellWPx = with(density) { cellWidthDp.toPx() }
-    val rowHPx = with(density) { rowHeightDp.toPx() }
-    val gapPx = with(density) { gapDp.toPx() }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(totalHeight)
-            .pointerInput(placements, cellWPx, rowHPx, gapPx) {
-                detectTapGestures { pos ->
-                    val hitWidget = placements.any { p ->
-                        val left = (cellWPx + gapPx) * p.col
-                        val top = (rowHPx + gapPx) * p.row
-                        val right = left + cellWPx * p.colSpan + gapPx * (p.colSpan - 1)
-                        val bottom = top + rowHPx * p.rowSpan + gapPx * (p.rowSpan - 1)
-                        pos.x in left..right && pos.y in top..bottom
-                    }
-                    if (!hitWidget) {
-                        onTapEmptySpace()
-                    }
-                }
-            }
     ) {
         placements.forEach { p ->
             key(p.widget.id) {
@@ -1175,6 +1157,48 @@ private fun StaticGridCanvas(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+            }
+        }
+    }
+}
+
+private suspend fun PointerInputScope.detectLongHoldToReveal(
+    holdDurationMs: Long = 1_000L,
+    canReveal: () -> Boolean,
+    onReveal: () -> Unit
+) {
+    val touchSlop = viewConfiguration.touchSlop
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (!canReveal()) return@awaitEachGesture
+        val startPos = down.position
+        val pointerId = down.id
+        var cancelled = false
+        val timedOut = withTimeoutOrNull(holdDurationMs) {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.changes.count { it.pressed } > 1) {
+                    cancelled = true
+                    break
+                }
+                val change = event.changes.firstOrNull { it.id == pointerId }
+                if (change == null || !change.pressed) {
+                    cancelled = true
+                    break
+                }
+                if ((change.position - startPos).getDistance() > touchSlop) {
+                    cancelled = true
+                    break
+                }
+            }
+        }
+        if (timedOut == null && !cancelled && canReveal()) {
+            onReveal()
+            // Consume pointer release so lifting after the 1 s hold does not trigger an underlying widget tap
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                event.changes.forEach { it.consume() }
+                if (event.changes.none { it.pressed }) break
             }
         }
     }

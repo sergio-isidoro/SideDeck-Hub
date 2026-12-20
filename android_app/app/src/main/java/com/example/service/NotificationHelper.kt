@@ -31,6 +31,7 @@ object NotificationHelper {
     private const val NOTIFY_BASE_ID = 2000
     private const val ASK_BASE_ID = 3000
     private const val POMODORO_NOTIF_ID = 4001
+    private const val REMINDER_BASE_ID = 5000
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -102,7 +103,12 @@ object NotificationHelper {
         }
     }
 
-    fun buildMonitorNotification(context: Context, title: String, subtitle: String): Notification {
+    fun buildMonitorNotification(
+        context: Context,
+        title: String,
+        subtitle: String,
+        disconnectLabel: String = "Disconnect"
+    ): Notification {
         ensureChannels(context)
         val openIntent = PendingIntent.getActivity(
             context,
@@ -127,16 +133,17 @@ object NotificationHelper {
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(openIntent)
-            .addAction(0, "Disconnect", disconnectIntent)
+            .addAction(0, disconnectLabel, disconnectIntent)
             .build()
     }
 
     fun showPcNotify(context: Context, event: NotifyEvent) {
         if (!hasNotificationPermission(context)) return
         ensureChannels(context)
+        val notifId = NOTIFY_BASE_ID + ((event.t and 0x7FFF_FFFFL) % 900L).toInt()
         val openIntent = PendingIntent.getActivity(
             context,
-            event.t.toInt(),
+            notifId,
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             },
@@ -156,16 +163,15 @@ object NotificationHelper {
             .setContentIntent(openIntent)
             .build()
         try {
-            NotificationManagerCompat.from(context)
-                .notify(NOTIFY_BASE_ID + (event.t % 900).toInt(), notif)
+            NotificationManagerCompat.from(context).notify(notifId, notif)
         } catch (_: SecurityException) {
         }
     }
 
-    fun showAskNotification(context: Context, prompt: AskPrompt) {
+    fun showAskNotification(context: Context, prompt: AskPrompt, fallbackTitle: String = "PC Prompt") {
         if (!hasNotificationPermission(context)) return
         ensureChannels(context)
-        val notifId = ASK_BASE_ID + (prompt.id.hashCode() and 0x3FF)
+        val notifId = ASK_BASE_ID + ((prompt.id.hashCode() and 0x7FFF_FFFF) % 900)
         val openIntent = PendingIntent.getActivity(
             context,
             notifId,
@@ -176,7 +182,7 @@ object NotificationHelper {
         )
         val builder = NotificationCompat.Builder(context, CHANNEL_PC_ASK)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(prompt.title.ifBlank { "PC Prompt" })
+            .setContentTitle(prompt.title.ifBlank { fallbackTitle })
             .setContentText(prompt.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(prompt.text))
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -207,7 +213,7 @@ object NotificationHelper {
     }
 
     fun cancelAskNotification(context: Context, askId: String) {
-        val notifId = ASK_BASE_ID + (askId.hashCode() and 0x3FF)
+        val notifId = ASK_BASE_ID + ((askId.hashCode() and 0x7FFF_FFFF) % 900)
         try {
             NotificationManagerCompat.from(context).cancel(notifId)
         } catch (_: SecurityException) {
@@ -219,9 +225,10 @@ object NotificationHelper {
         vibrateAlert(context, strong = true)
         if (!hasNotificationPermission(context)) return
         ensureChannels(context)
+        val notifId = REMINDER_BASE_ID + ((id and 0x7FFF_FFFF) % 1000)
         val openIntent = PendingIntent.getActivity(
             context,
-            id,
+            notifId,
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             },
@@ -238,7 +245,7 @@ object NotificationHelper {
             .setContentIntent(openIntent)
             .build()
         try {
-            NotificationManagerCompat.from(context).notify(id, notif)
+            NotificationManagerCompat.from(context).notify(notifId, notif)
         } catch (_: SecurityException) {
         }
     }
