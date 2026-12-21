@@ -193,6 +193,6 @@ class CalendarWorker(Worker):
                         raise OSError(f"HTTP {status}")
                 events += parse(body.decode("utf-8", "replace"))
             except Exception as e:  # noqa: BLE001
-                log.info("Calendário indisponível (%s): %s", url.split("?")[0][:60], e)
+                log.info("Calendar unavailable (%s): %s", url.split("?")[0][:60], e)
         self.hub.set_info("calendar", {"events": upcoming(events), "notice": max(0, int(self.config["calendar_notice"] or 0)),
                                        "t": int(time.time() * 1000)})

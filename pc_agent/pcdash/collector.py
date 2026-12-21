@@ -97,7 +97,7 @@ class Collector:
             if not changed:
                 continue
             self._build_catalog()
-            log.info("Catálogo atualizado: %d sensores", len(self.catalog))
+            log.info("Catalog updated: %d sensors", len(self.catalog))
             for cb in list(self.on_catalog):
                 try:
                     cb()
@@ -116,27 +116,27 @@ class Collector:
             from .sensors.audio import AudioProvider
             self.providers.append(AudioProvider())
         except Exception as e:  # noqa: BLE001
-            log.warning("Áudio indisponível: %s", e)
+            log.warning("Audio unavailable: %s", e)
         try:
             from .sensors.extra import ExtraProvider
             self.providers.append(ExtraProvider())
         except Exception as e:  # noqa: BLE001
-            log.warning("Latência/ecrã indisponível: %s", e)
+            log.warning("Latency/display unavailable: %s", e)
         try:
             from .sensors.session import SessionProvider
             self.providers.append(SessionProvider())
         except Exception as e:  # noqa: BLE001
-            log.warning("Sessão/energia indisponível: %s", e)
+            log.warning("Session/power unavailable: %s", e)
         try:
             from .sensors.fps import FpsProvider
             self.providers.append(FpsProvider())
         except Exception as e:  # noqa: BLE001
-            log.info("FPS indisponível: %s", e)
+            log.info("FPS unavailable: %s", e)
         try:
             from .sensors.bluetooth import BluetoothBatteryProvider
             self.providers.append(BluetoothBatteryProvider())
         except Exception as e:  # noqa: BLE001
-            log.info("Bateria Bluetooth indisponível: %s", e)
+            log.info("Bluetooth battery unavailable: %s", e)
         try:
             from .sensors.hardware import HardwareProvider
             self.providers.append(HardwareProvider())
@@ -144,15 +144,15 @@ class Collector:
                 from .sensors.nvml import NvmlExtraProvider
                 self.providers.append(NvmlExtraProvider())
             except Exception as e:  # noqa: BLE001
-                log.info("NVML (extra) indisponível: %s", e)
+                log.info("NVML (extra) unavailable: %s", e)
         except Exception as e:  # noqa: BLE001
-            log.warning("LibreHardwareMonitor indisponível: %s", e)
+            log.warning("LibreHardwareMonitor unavailable: %s", e)
             self.notes.append(t("m.no_lhm"))
             try:
                 from .sensors.nvml import NvmlProvider
                 self.providers.append(NvmlProvider())
             except Exception as e2:  # noqa: BLE001
-                log.warning("NVML indisponível: %s", e2)
+                log.warning("NVML unavailable: %s", e2)
 
     # ---------- subscriptions ----------
     def subscribe(self, key, ids, interval_ms, want_procs=False):

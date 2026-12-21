@@ -83,7 +83,7 @@ def install_files(target=None):
             try:
                 shutil.copy2(s, d)
             except OSError as e:   # e.g. PresentMon.exe still running from an older install
-                log.warning("Não foi possível copiar %s: %s", os.path.basename(d), e)
+                log.warning("Could not copy %s: %s", os.path.basename(d), e)
 
 
 # ---------------------------------------------------------------- PawnIO
@@ -146,16 +146,16 @@ def download_pawnio():
                 f.write(chunk)
         os.replace(dest + ".part", dest)
     except Exception as e:  # noqa: BLE001
-        log.warning("PawnIO: transferência falhou (%s)", e)
+        log.warning("PawnIO: download failed (%s)", e)
         return None, t("m.paw_dl_fail")
     if not _signed_by(dest, PAWNIO_SIGNER):
-        log.warning("PawnIO: a assinatura do instalador transferido não é válida")
+        log.warning("PawnIO: downloaded installer signature is invalid")
         try:
             os.remove(dest)
         except OSError:
             pass
         return None, t("m.paw_sig_bad")
-    log.info("PawnIO: instalador transferido e verificado (%s)", PAWNIO_URL)
+    log.info("PawnIO: installer downloaded and verified (%s)", PAWNIO_URL)
     return dest, None
 
 
@@ -173,7 +173,7 @@ def install_pawnio():
         if code is None:
             return False, t("m.paw_cancel")
     if code in (0, 3010) and winutil.pawnio_installed():
-        log.info("Driver PawnIO instalado")
+        log.info("PawnIO driver installed")
         return True, t("m.paw_ok")
-    log.warning("PawnIO: instalador terminou com código %s", code)
+    log.warning("PawnIO: installer exited with code %s", code)
     return False, t("m.paw_code", code=code)

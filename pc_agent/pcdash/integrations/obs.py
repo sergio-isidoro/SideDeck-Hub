@@ -29,7 +29,7 @@ class ObsClient:
         if auth:
             if not self.password:
                 ws.close()
-                raise RuntimeError("OBS pede palavra-passe: defina-a nas definições")
+                raise RuntimeError("OBS requires a password: set it in settings")
             secret = base64.b64encode(hashlib.sha256((self.password + auth["salt"]).encode()).digest()).decode()
             ident["authentication"] = base64.b64encode(
                 hashlib.sha256((secret + auth["challenge"]).encode()).digest()).decode()
@@ -37,7 +37,7 @@ class ObsClient:
         res = json.loads(ws.recv())
         if res.get("op") != 2:
             ws.close()
-            raise RuntimeError("OBS recusou a ligação (palavra-passe?)")
+            raise RuntimeError("OBS rejected the connection (wrong password?)")
         self.ws = ws
 
     def request(self, kind, data=None):
@@ -59,7 +59,7 @@ class ObsClient:
                 except (OSError, ConnectionError, ValueError) as e:
                     self.close()
                     if attempt:
-                        raise RuntimeError(f"OBS indisponível: {e}") from e
+                        raise RuntimeError(f"OBS unavailable: {e}") from e
 
     def close(self):
         if self.ws is not None:
@@ -99,16 +99,16 @@ def run_step(config, arg):
     elif cmd == "mute":
         c.request("ToggleInputMute", {"inputName": rest})
     else:
-        raise ValueError(f"comando OBS desconhecido: {cmd}")
+        raise ValueError(f"unknown OBS command: {cmd}")
 
 
 def validate_step(arg):
     cmd, _, rest = arg.strip().partition(" ")
     cmd = cmd.lower()
     if cmd not in ("scene", "record", "stream", "replay", "mute"):
-        raise ValueError(f"comando OBS desconhecido: {cmd or '—'} (scene, record, stream, replay, mute)")
+        raise ValueError(f"unknown OBS command: {cmd or '—'} (scene, record, stream, replay, mute)")
     if cmd in ("scene", "mute") and not rest.strip():
-        raise ValueError(f"obs {cmd} precisa de um nome")
+        raise ValueError(f"obs {cmd} requires a name")
 
 
 class ObsWorker(Worker):

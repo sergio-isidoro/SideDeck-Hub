@@ -1,4 +1,4 @@
-# SideDeck Hub 1.0.0
+# SideDeck Hub 1.1.0
 [![Follow](https://img.shields.io/badge/Follow-%40sergio--isidoro-181717?style=for-the-badge&logo=github)](https://github.com/sergio-isidoro)
 
 Monitor a Windows PC from an Android phone in real time, over **Bluetooth or Wi-Fi**, and control the PC with buttons and macros, like a Stream Deck. Any browser on the same network (PC, tablet or phone) can also open the dashboard: see [Web dashboard](#web-dashboard).
@@ -371,7 +371,7 @@ curl -X POST http://127.0.0.1:47802/api/notify -H "Authorization: Bearer TOKEN" 
 
 | Request | Body | Result |
 |---|---|---|
-| `GET /api/ping` | | `{"ok": true, "agent": "1.0.0"}` |
+| `GET /api/ping` | | `{"ok": true, "agent": "1.1.0"}` |
 | `POST /api/push` | `{"id", "value", "name", "unit", "group", "min", "max"}`, or `{"values": [...]}` (up to 100) | Sensor `api.<id>`, in the catalog like any other, so any widget can show it |
 | `POST /api/notify` | `{"title", "text", "level"}`, level `info`, `ok`, `warn` or `crit` | A message on every phone and browser |
 | `POST /api/claude/permission` | The input of Claude Code's `PermissionRequest` hook | The hook's answer (used by the script above) |
@@ -447,7 +447,7 @@ Take the README screenshots again (demo mode, an isolated settings folder; needs
 Try demo mode without touching your settings:
 
 ```bash
-set APPDATA=%TEMP%\pcdash-demo && set PCDASH_INSTANCE=_demo && pc_agent\dist\SideDeck_Hub_V1.0.0.exe --demo --no-elevate
+set APPDATA=%TEMP%\pcdash-demo && set PCDASH_INSTANCE=_demo && pc_agent\dist\SideDeck_Hub_V1.1.0.exe --demo --no-elevate
 ```
 
 ## License

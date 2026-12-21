@@ -95,7 +95,7 @@ def _make_ca():
     for p in (SRV_CRT, SRV_KEY, SRV_INFO):   # an old server certificate is signed by the old authority
         if os.path.exists(p):
             os.remove(p)
-    log.info("Web: autoridade de certificados criada")
+    log.info("Web: certificate authority created")
     return key, cert
 
 
@@ -106,7 +106,7 @@ def _ca():
             if cert.not_valid_after_utc - _now() > datetime.timedelta(days=RENEW_DAYS):
                 return key, cert
         except Exception as e:  # noqa: BLE001
-            log.warning("Web: autoridade de certificados ilegível (%s): nova", e)
+            log.warning("Web: unreadable certificate authority (%s): generating new one", e)
     return _make_ca()
 
 
@@ -167,7 +167,7 @@ def ensure(ips, extra_names=()):
     _write(SRV_CRT, cert.public_bytes(serialization.Encoding.PEM) + ca_cert.public_bytes(serialization.Encoding.PEM))
     with open(SRV_INFO, "w", encoding="utf-8") as f:
         json.dump(want, f)
-    log.info("Web: certificado do servidor para %s", ", ".join(names + ips))
+    log.info("Web: server certificate for %s", ", ".join(names + ips))
     return SRV_CRT, SRV_KEY
 
 

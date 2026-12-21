@@ -2,7 +2,7 @@
 asks the phones for permission. Every request needs the token shown in Settings:
     Authorization: Bearer <token>
 
-    GET  /api/ping                              -> {"ok": true, "agent": "1.0.0"}
+    GET  /api/ping                              -> {"ok": true, "agent": "1.1.0"}
     POST /api/push    {"id": "room_temp", "value": 21.5, "name": "Room", "unit": "°C"}
                       or {"values": [{...}, {...}]}   -> sensors api.<id>, in the catalog like any other
     POST /api/notify  {"title": "Build done", "text": "...", "level": "info|ok|warn|crit"}
@@ -109,7 +109,7 @@ class Api:
                               timeout=float(self.config["claude_ask_timeout"]))
         if answer not in ("allow", "deny"):
             return {}
-        log.info("Claude Code %s: %s no telemóvel", tool, "permitido" if answer == "allow" else "recusado")
+        log.info("Claude Code %s: %s on phone", tool, "allowed" if answer == "allow" else "denied")
         decision = {"behavior": answer}
         if answer == "deny":
             decision["message"] = t("ai.denied_msg")
@@ -173,11 +173,11 @@ class Api:
             self._http = ThreadingHTTPServer(("127.0.0.1", int(self.config["api_port"])), Handler)
             self._http.daemon_threads = True
         except OSError as e:
-            log.warning("API local: porta %s indisponível: %s", self.config["api_port"], e)
+            log.warning("Local API: port %s unavailable: %s", self.config["api_port"], e)
             self._http = None
             return
         threading.Thread(target=self._http.serve_forever, name="api", daemon=True).start()
-        log.info("API local: http://127.0.0.1:%s/api/", self.config["api_port"])
+        log.info("Local API: http://127.0.0.1:%s/api/", self.config["api_port"])
 
     def stop(self):
         if self._http:

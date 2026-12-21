@@ -139,5 +139,5 @@ class MediaWorker(Worker):
             im.save(out, "JPEG", quality=80)
             return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
         except Exception as e:  # noqa: BLE001
-            log.debug("media: capa ilegível: %s", e)
+            log.debug("media: unreadable cover art: %s", e)
             return None

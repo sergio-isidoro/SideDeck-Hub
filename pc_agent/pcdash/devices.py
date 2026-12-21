@@ -95,7 +95,7 @@ class DeviceRegistry:
                                                "decision": None, "reapproval": reapproval, "waiters": 0}
             # a page reloaded while waiting: the old and the new connection share this request
             p["waiters"] = p.get("waiters", 0) + 1
-        log.info("Novo telemóvel à espera de aprovação: %s (%s)", name, transport)
+        log.info("New phone waiting for approval: %s (%s)", name, transport)
         if announce:
             announce()  # only now, so a decision can't arrive before the request is registered
         self._notify()
@@ -132,7 +132,7 @@ class DeviceRegistry:
         if p:
             p["decision"] = bool(approve)
             p["event"].set()
-        log.info("Telemóvel %s: %s", d.get("name", device_id), "aprovado" if approve else "recusado")
+        log.info("Phone %s: %s", d.get("name", device_id), "approved" if approve else "denied")
         self._notify()
 
     def remove(self, device_id):
@@ -153,7 +153,7 @@ class DeviceRegistry:
         if p:                       # a connection waiting for approval: refused
             p["decision"] = False
             p["event"].set()
-        log.info("Telemóvel removido: %s", d.get("name", device_id))
+        log.info("Phone removed: %s", d.get("name", device_id))
         self._notify()
 
     def pending_list(self):

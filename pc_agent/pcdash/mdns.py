@@ -48,14 +48,14 @@ class Announcer:
         try:
             zc = Zeroconf(interfaces=self.ips, ip_version=IPVersion.V4Only)
         except Exception as e:  # noqa: BLE001 - port 5353 unavailable, no network...
-            log.warning("mDNS: não iniciado: %s", e)
+            log.warning("mDNS: failed to start: %s", e)
             return ""
         try:
             name = self.base
             for n in range(2, 10):
                 if not self._taken(zc, name):
                     break
-                log.info("mDNS: %s.local já usado por outro dispositivo", name)
+                log.info("mDNS: %s.local is already in use by another device", name)
                 name = f"{self.base}-{n}"
             host = socket.gethostname() or "PC"
             info = ServiceInfo(SERVICE, f"SideDeck Hub ({host}).{SERVICE}",
@@ -63,7 +63,7 @@ class Announcer:
                                properties={"path": "/"}, server=f"{name}.local.")
             zc.register_service(info, allow_name_change=True)
         except Exception as e:  # noqa: BLE001
-            log.warning("mDNS: anúncio falhou: %s", e)
+            log.warning("mDNS: advertisement failed: %s", e)
             zc.close()
             return ""
         self._zc, self._info, self.name = zc, info, name

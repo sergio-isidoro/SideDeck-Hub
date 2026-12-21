@@ -37,11 +37,11 @@ The messages are the same on every transport.
 ```text
 Phone → PC   {"type":"hello","proto":2,"app":"1.1.0","device":"Infinix X693",
               "device_id":"<random UUID stored in the app>","features":["compact","delta","actions","auth","token","profiles","modes","info","notify","ask","history","layouts","dash"],
-              "token":"<access token from the last approval, if any>","lang":"pt"}
-PC → Phone   {"type":"auth","state":"pending","msg":"Aprove este telemóvel na janela do SideDeck Hub no PC."}
+              "token":"<access token from the last approval, if any>","lang":"en"}
+PC → Phone   {"type":"auth","state":"pending","msg":"Approve this phone in the SideDeck Hub window on the PC."}
              ... the user selects Approve on the PC ...
 PC → Phone   {"type":"auth","state":"approved","token":"Jx3...q8"}
-PC → Phone   {"type":"hello","proto":2,"agent":"1.0.0","host":"MY-PC","os":"Windows-11","admin":true,
+PC → Phone   {"type":"hello","proto":2,"agent":"1.1.0","host":"MY-PC","os":"Windows-11","admin":true,
               "transport":"bt","features":["actions","ask","auth","compact","dash","delta","history","info","layouts","modes","notify","profiles","token"],
               "t":1793374380523,"notes":[]}
 PC → Phone   {"type":"catalog","sensors":[...]}
@@ -140,16 +140,16 @@ PC → Phone   {"type":"pong","c":<same c>,"t":<PC clock in ms>}
 
 ## 5. Actions ("Stream Deck")
 
-The PC sends the list of available actions, made up of the built-in actions and the macros created on the PC. The `name` and `group` values below are the real values sent by the agent, which are in Portuguese.
+The PC sends the list of available actions, made up of the built-in actions and the macros created on the PC. The `name` and `group` values below are localized to the device's language (English in this example).
 
 ```json
 {"type":"actions","list":[
-  {"id":"media.play_pause","name":"Play / Pausa","group":"Media","icon":"play_pause","confirm":false,"builtin":true},
-  {"id":"volume.set","name":"Volume","group":"Áudio","icon":"volume_up","confirm":false,"builtin":true,
+  {"id":"media.play_pause","name":"Play / Pause","group":"Media","icon":"play_pause","confirm":false,"builtin":true},
+  {"id":"volume.set","name":"Volume","group":"Audio","icon":"volume_up","confirm":false,"builtin":true,
    "param":{"min":0,"max":100,"step":1,"unit":"%"},"state":"audio.volume"},
-  {"id":"volume.mute","name":"Silenciar","group":"Áudio","icon":"volume_off","confirm":false,"builtin":true,"state":"audio.mute"},
-  {"id":"sys.shutdown","name":"Encerrar","group":"Energia","icon":"power","confirm":true,"builtin":true},
-  {"id":"m_3fa9c0d1e2","name":"Gravar OBS","group":"Macros","icon":"record","confirm":false,"builtin":false}
+  {"id":"volume.mute","name":"Mute","group":"Audio","icon":"volume_off","confirm":false,"builtin":true,"state":"audio.mute"},
+  {"id":"sys.shutdown","name":"Shut down","group":"Power","icon":"power","confirm":true,"builtin":true},
+  {"id":"m_3fa9c0d1e2","name":"Record OBS","group":"Macros","icon":"record","confirm":false,"builtin":false}
 ]}
 ```
 

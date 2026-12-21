@@ -483,8 +483,9 @@ class PcRepository(private val appContext: Context) {
             val release = withContext(Dispatchers.IO) { appUpdater.fetchLatestRelease() }
             val now = System.currentTimeMillis()
             store.saveLastUpdateCheckMs(now)
-            val hasApk = !release.apkUrl.isNullOrBlank()
-            if (release.version.isNotBlank() &&
+            val hasApk = !release?.apkUrl.isNullOrBlank()
+            if (release != null &&
+                release.version.isNotBlank() &&
                 VersionComparator.isNewer(release.version, APP_VERSION) &&
                 hasApk
             ) {

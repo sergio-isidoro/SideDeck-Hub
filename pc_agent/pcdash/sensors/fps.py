@@ -33,7 +33,7 @@ class FpsProvider(Provider):
     def __init__(self):
         self._exe = bundled.path("PresentMon.exe")
         if not self._exe:
-            raise RuntimeError("PresentMon.exe não incluído")
+            raise RuntimeError("PresentMon.exe not bundled")
         self._frames = collections.defaultdict(lambda: collections.deque(maxlen=4000))  # pid -> (t, ms)
         self._lock = threading.Lock()
         self._proc = None
@@ -61,7 +61,7 @@ class FpsProvider(Provider):
                                       creationflags=CREATE_NO_WINDOW, text=True, encoding="utf-8",
                                       errors="replace", bufsize=1)
         threading.Thread(target=self._reader, args=(self._proc,), name="presentmon", daemon=True).start()
-        log.info("FPS: PresentMon iniciado")
+        log.info("FPS: PresentMon started")
 
     def _terminate(self):
         p, self._proc = self._proc, None
@@ -86,7 +86,7 @@ class FpsProvider(Provider):
                     pid_i = row.index("ProcessID")
                     ft_i = next((row.index(c) for c in FRAME_COLS if c in row), None)
                     if ft_i is None:
-                        log.warning("FPS: colunas do PresentMon desconhecidas: %s", row[:12])
+                        log.warning("FPS: unknown PresentMon columns: %s", row[:12])
                         return
                     cols = (pid_i, ft_i)
                     continue
@@ -104,8 +104,8 @@ class FpsProvider(Provider):
             self._fail_t = time.monotonic()
             if not self._warned:
                 self._warned = True
-                log.warning("FPS: PresentMon terminou (%s). %s", proc.returncode,
-                            "É preciso executar o agente como administrador."
+                log.warning("FPS: PresentMon exited (%s). %s", proc.returncode,
+                            "Run the agent as administrator."
                             if any("access denied" in line.lower() for line in err) else (err[-1] if err else ""))
             self._proc = None
 
@@ -113,7 +113,7 @@ class FpsProvider(Provider):
         while not self._stop.wait(1.0):
             idle = time.monotonic() - self._read_t > IDLE_S
             if self._proc and idle:
-                log.info("FPS: PresentMon parado (sem leitores)")
+                log.info("FPS: PresentMon stopped (no readers)")
                 self._terminate()
 
     # ---------- reading
@@ -124,7 +124,7 @@ class FpsProvider(Provider):
                 self._start()
             except OSError as e:
                 self._fail_t = now
-                log.warning("FPS: não foi possível iniciar o PresentMon: %s", e)
+                log.warning("FPS: could not start PresentMon: %s", e)
                 return {}
         with self._lock:
             recent = {pid: [ms for t, ms in q if now - t <= WINDOW_S] for pid, q in self._frames.items()}

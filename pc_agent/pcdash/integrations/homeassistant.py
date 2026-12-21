@@ -14,7 +14,7 @@ ON_STATES = {"on": 1, "off": 0, "open": 1, "closed": 0, "home": 1, "not_home": 0
 def _url(config, path):
     base = (config["ha_url"] or "").strip().rstrip("/")
     if not base:
-        raise RuntimeError("Home Assistant: falta o endereço nas definições")
+        raise RuntimeError("Home Assistant: missing URL in settings")
     return base + path
 
 
@@ -26,7 +26,7 @@ def call_service(config, service, entity=None, extra=None):
     """`light.toggle`, entity `light.office` -> POST /api/services/light/toggle."""
     domain, _, name = service.partition(".")
     if not domain or not name:
-        raise ValueError("serviço inválido: use domínio.serviço, por exemplo light.toggle")
+        raise ValueError("invalid service: use domain.service, e.g. light.toggle")
     body = dict(extra or {})
     if entity:
         body["entity_id"] = entity
@@ -64,14 +64,14 @@ class HomeAssistantWorker(Worker):
             self.hub.remove(sid)
 
     def failed(self, error):
-        log.info("Home Assistant indisponível: %s", error)
+        log.info("Home Assistant unavailable: %s", error)
 
 
 def parse_step(arg):
     """'light.toggle light.office {"brightness": 120}' -> (service, entity, extra)"""
     service, _, rest = arg.strip().partition(" ")
     if not service:
-        raise ValueError("falta o serviço")
+        raise ValueError("missing service")
     rest = rest.strip()
     entity = None
     if rest and not rest.startswith("{"):
@@ -81,5 +81,5 @@ def parse_step(arg):
     if rest:
         extra = json.loads(rest)
         if not isinstance(extra, dict):
-            raise ValueError("os dados extra têm de ser um objeto JSON")
+            raise ValueError("extra data must be a JSON object")
     return service, entity, extra

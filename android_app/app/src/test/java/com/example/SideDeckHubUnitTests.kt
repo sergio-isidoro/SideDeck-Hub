@@ -949,6 +949,61 @@ two"}]}]""")[0].widgets
         """.trimIndent()
         val parsedUntrusted = AppUpdater.parseLatestReleaseJson(untrustedOnly)
         assertNull(parsedUntrusted.apkUrl)
+        assertEquals("", parsedUntrusted.version)
+
+        // Asset filename version takes precedence over release tag
+        assertEquals("1.2.0", AppUpdater.extractVersionFromAssetName("SideDeck_Hub_V1.2.0.apk"))
+        assertEquals("2.0.1", AppUpdater.extractVersionFromAssetName("SideDeck_Hub_arm64-v8a_V2.0.1.apk"))
+        assertNull(AppUpdater.extractVersionFromAssetName("SideDeck_Hub_win64.exe"))
+
+        val tagNewerThanApk = """
+            {
+              "tag_name": "v1.3.0",
+              "assets": [
+                {
+                  "name": "SideDeck_Hub_V1.3.0.exe",
+                  "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.3.0/SideDeck_Hub_V1.3.0.exe"
+                },
+                {
+                  "name": "SideDeck_Hub_V1.1.0.apk",
+                  "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.3.0/SideDeck_Hub_V1.1.0.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsedMismatch = AppUpdater.parseLatestReleaseJson(tagNewerThanApk)
+        assertEquals("1.1.0", parsedMismatch.version)
+        assertEquals("SideDeck_Hub_V1.1.0.apk", parsedMismatch.apkName)
+        assertFalse(VersionComparator.isNewer(parsedMismatch.version, "1.1.0"))
+
+        // Releases list skips PC-only, draft, and prerelease entries and picks the highest published APK
+        val releasesListJson = """
+            [
+              {
+                "tag_name": "v2.0.0",
+                "draft": true,
+                "assets": [
+                  {"name": "SideDeck_Hub_V2.0.0.apk", "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v2.0.0/SideDeck_Hub_V2.0.0.apk"}
+                ]
+              },
+              {
+                "tag_name": "v1.4.0",
+                "assets": [
+                  {"name": "SideDeck_Hub_V1.4.0.exe", "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.4.0/SideDeck_Hub_V1.4.0.exe"}
+                ]
+              },
+              {
+                "tag_name": "v1.2.0",
+                "assets": [
+                  {"name": "SideDeck_Hub_V1.2.0.apk", "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.2.0/SideDeck_Hub_V1.2.0.apk"}
+                ]
+              }
+            ]
+        """.trimIndent()
+        val picked = AppUpdater.parseReleasesJson(releasesListJson)
+        assertNotNull(picked)
+        assertEquals("1.2.0", picked!!.version)
+        assertEquals("SideDeck_Hub_V1.2.0.apk", picked.apkName)
 
         // Update strings exist for all supported languages and hold prompt updated to 1s
         for (l in listOf(null, "en", "pt", "es", "fr", "de", "it")) {

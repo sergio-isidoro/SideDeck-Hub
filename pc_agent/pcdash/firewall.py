@@ -100,7 +100,7 @@ def status(port, program=None):
             state = "missing"
         return {"state": state, "public": public, "rule": ours >= set(ports)}
     except Exception as e:  # noqa: BLE001
-        log.debug("Firewall: estado indisponível: %s", e)
+        log.debug("Firewall: status unavailable: %s", e)
         return {"state": "unknown", "public": False, "rule": False}
 
 
@@ -160,5 +160,5 @@ def set_rule(port, allow=True):
         rc = _run_elevated(line)
         if rc is None:
             return False, "m.fw_cancel"
-    log.info("Firewall: regra %s (porta %s): código %s", "adicionada" if allow else "removida", port, rc)
+    log.info("Firewall: rule %s (port %s): code %s", "added" if allow else "removed", port, rc)
     return rc == 0, ("m.fw_ok" if rc == 0 else "m.fw_fail")

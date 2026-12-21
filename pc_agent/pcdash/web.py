@@ -90,9 +90,9 @@ class WebSocketTransport:
                 n = struct.unpack_from("!Q", b, 2)[0]
                 pos = 10
             if n > MAX_MESSAGE:
-                raise ConnectionError("mensagem demasiado grande")
+                raise ConnectionError("message too large")
             if not masked:
-                raise ConnectionError("frame sem máscara")   # browsers always mask
+                raise ConnectionError("unmasked frame")   # browsers always mask
             if len(b) < pos + 4 + n:
                 return out
             mask = b[pos:pos + 4]
@@ -103,7 +103,7 @@ class WebSocketTransport:
                     self._frame(0x8, data[:2])
                 except OSError:
                     pass
-                raise ConnectionError("ligação fechada")
+                raise ConnectionError("connection closed")
             if opcode == 0x9:                       # ping
                 self._frame(0xA, data)
                 continue
@@ -112,7 +112,7 @@ class WebSocketTransport:
             if opcode in (0x0, 0x1, 0x2):
                 self._frag += data
                 if len(self._frag) > MAX_MESSAGE:
-                    raise ConnectionError("mensagem demasiado grande")
+                    raise ConnectionError("message too large")
                 if fin:
                     out.append(bytes(self._frag) + b"\n")
                     self._frag.clear()
@@ -142,7 +142,7 @@ class WebSocketTransport:
         if data is None:
             return b""
         if not data:
-            raise ConnectionError("ligação fechada")
+            raise ConnectionError("connection closed")
         self._buf += data
         return b"".join(self._parse())
 
@@ -241,7 +241,7 @@ def handle_connection(sock, addr, on_websocket, https=None):
                 try:
                     sock = https["ctx"].wrap_socket(sock, server_side=True)
                 except (ssl.SSLError, OSError) as e:
-                    log.debug("Web: TLS de %s falhou: %s", addr[0], e)   # e.g. the certificate is not trusted yet
+                    log.debug("Web: TLS from %s failed: %s", addr[0], e)   # e.g. the certificate is not trusted yet
                     return False
                 secure = True
         req = _read_request(sock)
@@ -268,7 +268,7 @@ def handle_connection(sock, addr, on_websocket, https=None):
             origin = headers.get("origin", "")
             host = headers.get("host", "")
             if origin and origin.split("://", 1)[-1] != host:
-                log.warning("Web: origem recusada %s (host %s)", origin, host)
+                log.warning("Web: origin rejected %s (host %s)", origin, host)
                 _respond(sock, "403 Forbidden", b"origin")
                 return False
             accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
@@ -315,7 +315,7 @@ def handle_connection(sock, addr, on_websocket, https=None):
         _respond(sock, "200 OK", b"" if method == "HEAD" else body, ctype, CSP)
         return False
     except (OSError, ValueError, UnicodeError) as e:
-        log.debug("Web: pedido de %s falhou: %s", addr, e)
+        log.debug("Web: request from %s failed: %s", addr, e)
         return False
     finally:
         if not handed:

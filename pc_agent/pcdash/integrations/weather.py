@@ -33,13 +33,13 @@ class WeatherWorker(Worker):
                + urllib.parse.urlencode({"name": q, "language": lang()}))
         res = (http_json(url) or {}).get("results") or []
         if not res:
-            raise OSError(f"lugar não encontrado: {q}")
+            raise OSError(f"location not found: {q}")
         r = res[0]
         geo = {"q": q, "lat": r["latitude"], "lon": r["longitude"],
                "name": ", ".join(x for x in (r.get("name"), r.get("country")) if x)}
         self.config["weather_geo"] = geo
         self.config.save()
-        log.info("Meteorologia: %s (%.3f, %.3f)", geo["name"], geo["lat"], geo["lon"])
+        log.info("Weather: %s (%.3f, %.3f)", geo["name"], geo["lat"], geo["lon"])
         return geo
 
     def tick(self):
@@ -73,4 +73,4 @@ class WeatherWorker(Worker):
             hub.set_value("weather.rain", days[0]["rain"], "w.rain", "%", "Weather", GROUP, 0, 100)
 
     def failed(self, error):
-        log.info("Meteorologia indisponível: %s", error)
+        log.info("Weather unavailable: %s", error)

@@ -90,7 +90,7 @@ class AlertWatcher:
         unit = (s.unit if s else "") if (s and s.unit not in ("bool", "")) else ""
         title = r.get("name") or name
         msg = f"{name}: {v:.1f}{(' ' + unit) if unit else ''} {r.get('op', '>')} {r['value']:g}"
-        log.info("Alerta: %s (%s)", title, msg)
+        log.info("Alert: %s (%s)", title, msg)
         if r.get("notify", True) and self.hub:
             self.hub.notify(title, msg, r.get("level") or "warn")
         if r.get("macro"):

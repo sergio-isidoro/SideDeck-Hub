@@ -24,5 +24,5 @@ echo.
 echo OK: dist\SideDeck_Hub_V%VER%.exe
 exit /b 0
 :error
-echo Build falhou.
+echo Build failed.
 exit /b 1

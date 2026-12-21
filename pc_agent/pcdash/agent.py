@@ -63,7 +63,7 @@ class Agent:
                 kw = {"on_new": lambda latest: self.on_update and self.on_update(latest)} if mod == "updates" else {}
                 self.workers.append(getattr(module, cls)(self.config, self.hub, **kw))
             except Exception as e:  # noqa: BLE001 - e.g. the Windows media packages are missing
-                log.warning("Integração %s indisponível: %s", mod, e)
+                log.warning("Integration %s unavailable: %s", mod, e)
 
     def integrations_changed(self):
         """Settings saved: restart the local API and refresh every source now."""

@@ -47,7 +47,7 @@ class ProfileWatcher:
     def save(self, profile):
         profile = dict(profile)
         profile.setdefault("id", "p_" + uuid.uuid4().hex[:10])
-        profile["name"] = (profile.get("name") or "").strip() or "Perfil"
+        profile["name"] = (profile.get("name") or "").strip() or "Profile"
         profile["enabled"] = bool(profile.get("enabled", True))
         profile["foreground"] = bool(profile.get("foreground", True))
         profile["devices"] = sorted({str(d) for d in profile.get("devices") or [] if d})
@@ -64,7 +64,7 @@ class ProfileWatcher:
             mine, theirs = set(profile["devices"]), set(p.get("devices") or [])
             return not mine or not theirs or bool(mine & theirs)
         taken = {a: p["name"] for p in self.profiles() if p["id"] != profile["id"] and overlap(p) for a in p["apps"]}
-        errors += [f"{a} já está no perfil '{taken[a]}'." for a in profile["apps"] if a in taken]
+        errors += [f"{a} is already in profile '{taken[a]}'." for a in profile["apps"] if a in taken]
         if errors:
             return False, errors
         items = self.profiles()
@@ -160,7 +160,7 @@ class ProfileWatcher:
             self._sig = sig
             match = self._match()
             if match != self.profile_id:
-                log.info("Perfil: %s (%s)", next((p["name"] for p in self.profiles() if p["id"] == match),
-                                                  "nenhum"), self.app)
+                log.info("Profile: %s (%s)", next((p["name"] for p in self.profiles() if p["id"] == match),
+                                                  "none"), self.app)
             self.profile_id = match
             self.on_change(None)          # the server works out each phone's profile

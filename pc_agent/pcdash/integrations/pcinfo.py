@@ -214,7 +214,7 @@ def quick_access():
             if len(out) >= RECENT_FILES:
                 break
     except Exception as e:  # noqa: BLE001
-        log.debug("Acesso rápido: %s", e)
+        log.debug("Quick Access: %s", e)
     return out
 
 
@@ -341,7 +341,7 @@ def open_recent(item_id):
         subprocess.Popen(["explorer.exe", target], creationflags=0x08000000)
     else:
         os.startfile(target)  # noqa: S606 - a file or folder from the PC's own recent list
-    log.info("Recentes: aberto %s", target)
+    log.info("Recent: opened %s", target)
     return os.path.basename(target.rstrip("\\/"))
 
 

@@ -179,13 +179,13 @@ class ModeRules:
                         st["previous"] = s.active_mode
                     st["rule"] = rule["id"]
                     if target != s.active_mode:
-                        log.info("%s em uso: %s passa para o modo '%s'", rule["app"], s.device,
+                        log.info("%s active: %s switching to mode '%s'", rule["app"], s.device,
                                  rule.get("mode_name"))
                         self.server.set_mode(s, target)
                 elif not rule and st["rule"]:
                     previous = st["previous"]
                     st.update(rule=None, previous=None, away=None)
                     if previous and previous != s.active_mode and previous in {m["id"] for m in s.modes}:
-                        log.info("Programa fechado ou fora da frente: %s volta ao modo anterior", s.device)
+                        log.info("Program closed or unfocused: %s returning to previous mode", s.device)
                         self.server.set_mode(s, previous)
             self._persist()
