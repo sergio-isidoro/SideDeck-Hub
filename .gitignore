@@ -9,6 +9,7 @@ pc_agent/build/
 pc_agent/*.spec
 pc_agent/pcdash.ico
 pc_agent/dist/
+app/
 android_app/.gradle/
 android_app/build/
 android_app/dist/
