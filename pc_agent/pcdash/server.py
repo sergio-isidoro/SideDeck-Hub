@@ -59,7 +59,7 @@ class SocketTransport:
         except socket.timeout:
             return b""
         if not data:
-            raise ConnectionError("ligação fechada")
+            raise ConnectionError("connection closed")
         return data
 
     def close(self):
@@ -192,7 +192,7 @@ class ClientSession:
                 if len(self._buf) > 65536:
                     self._buf = b""
         except Exception as e:  # noqa: BLE001
-            log.info("%s: leitura terminou (%s)", self.device, e)
+            log.info("%s: read loop ended (%s)", self.device, e)
         finally:
             self.alive = False
 
@@ -267,12 +267,12 @@ class ClientSession:
         stale = reapproval and reg.old_token(self.device_id, token) and not msg.get("pair")
         if stale:
             # a connection of this app from before it was paired again (it has the new code): not a stranger
-            log.info("%s: ligação com um código de acesso antigo, recusada", self.device)
+            log.info("%s: connection with an old access code rejected", self.device)
             self._refuse("p.stale")
             return
         if reapproval:
             # someone else using this phone's id, or the app lost its token: ask again
-            log.warning("%s: código de acesso inválido, é preciso aprovar de novo", self.device)
+            log.warning("%s: invalid access code, approval required again", self.device)
             status = None
         # browsers come from the network: they always need approval on the PC
         pair = msg.get("pair")
@@ -281,7 +281,7 @@ class ClientSession:
             # connections (the usual one, still trying with an old access code and maybe waiting for
             # approval after the device was removed) must not be approved with it: each would get its
             # own access code and the one this connection gets would stop working
-            log.info("%s: emparelhado com o código do PC", self.device)
+            log.info("%s: paired with the PC code", self.device)
             for other in list(self.server.sessions):
                 if other is not self and other.device_id == self.device_id:
                     other.alive = False
@@ -289,7 +289,7 @@ class ClientSession:
             status = "approved"
         if status is None and reg.was_removed(self.device_id, token):
             # removed on the PC: refused until it is paired again, not shown as a new phone
-            log.info("%s: removido no PC, recusado até ser emparelhado de novo", self.device)
+            log.info("%s: removed on PC, rejected until paired again", self.device)
             self._refuse("p.removed")
             return
         if status is None and not self.server.config["require_approval"] and self.kind != "web":
@@ -311,12 +311,12 @@ class ClientSession:
                 self.send({"type": "auth", "state": "denied", "msg": t("p.denied", self.lang)})
             except OSError:
                 pass
-            log.info("%s recusado", self.device)
+            log.info("%s rejected", self.device)
             self.alive = False
             return
         reg.touch(self.device_id, self.device, self.kind)
         self.state = "approved"
-        log.info("Telemóvel ligado: %s via %s (app %s, proto %d)", self.device, self.kind.upper(),
+        log.info("Phone connected: %s via %s (app %s, proto %d)", self.device, self.kind.upper(),
                  msg.get("app"), self.proto)
         reply = {"type": "auth", "state": "approved"}
         if "token" in self.features and not reg.token_ok(self.device_id, token):
@@ -359,7 +359,7 @@ class ClientSession:
             self._need_key = True
             if self.compact:
                 self.send({"type": "subscribed", "ids": self.order, "interval": self.interval_ms})
-        log.info("%s: %d sensores a cada %d ms", self.device, len(self.ids), self.interval_ms)
+        log.info("%s: %d sensors every %d ms", self.device, len(self.ids), self.interval_ms)
 
     def _modes(self, msg):
         modes = [{"id": str(m["id"]), "name": str(m.get("name") or m["id"])}
@@ -416,10 +416,10 @@ class ClientSession:
                     if self.kind == "com":
                         # the COM port stays open: forget this phone and wait for a new hello
                         if self.state == "approved":
-                            log.info("%s: sem resposta, à espera de nova ligação", self.device)
+                            log.info("%s: no response, waiting for reconnection", self.device)
                         self._reset_com()
                         continue
-                    log.info("%s: sem resposta há %ds, a desligar", self.device, timeout)
+                    log.info("%s: no response for %ds, disconnecting", self.device, timeout)
                     break
                 seq, t, values = self.collector.wait_snapshot(last_seq, 0.5)
                 if seq == last_seq:
@@ -441,7 +441,7 @@ class ClientSession:
                     by_cpu, by_mem = self.collector.top
                     self.send({"type": "procs", "cpu": by_cpu, "mem": by_mem})
         except Exception as e:  # noqa: BLE001
-            log.info("%s: ligação terminada (%s)", self.device, e)
+            log.info("%s: connection closed (%s)", self.device, e)
         finally:
             self.alive = False
             self.collector.unsubscribe(self.key)
@@ -699,7 +699,7 @@ class AgentServer:
         while self._wait(2):
             now = time.monotonic()
             if now - last > SLEEP_GAP_S:
-                log.info("Retomado após %ds parado: a reabrir o Bluetooth", now - last)
+                log.info("Resumed after %ds sleep: reopening Bluetooth", now - last)
                 self._bt_rebind.set()
             last = now
             try:
@@ -707,16 +707,16 @@ class AgentServer:
             except OSError:
                 cur = radio
             if cur != radio:
-                log.info("Rádio Bluetooth: %s", "desligado" if cur is None else
-                         f"{cur[0]:012X} {'ligável' if cur[1] else 'não ligável'}")
+                log.info("Bluetooth radio: %s", "off" if cur is None else
+                         f"{cur[0]:012X} {'connectable' if cur[1] else 'not connectable'}")
                 if cur is not None and (radio is None or cur[0] != radio[0] or (cur[1] and not radio[1])):
-                    log.info("Rádio Bluetooth voltou ou mudou: a reabrir o serviço")
+                    log.info("Bluetooth radio returned or changed: reopening service")
                     self._bt_rebind.set()
                 radio = cur
             if (self.config["transport"] != "com" and self.bt["state"] == "listening"
                     and now - self._bt_bound_at > BT_REFRESH_S
                     and not any(s.kind == "bt" and s.alive for s in list(self.sessions))):
-                log.debug("Bluetooth sem telemóveis: a renovar o serviço")
+                log.debug("Bluetooth idle (no phones): refreshing service")
                 self._bt_bound_at = now
                 self._bt_rebind.set()
 
@@ -731,13 +731,13 @@ class AgentServer:
                 continue
             except OSError as e:
                 if not self.stopping:
-                    self._set(status, "error", f"accept falhou: {e}")
+                    self._set(status, "error", f"accept failed: {e}")
                 return
-            log.info("Ligação %s de %s", kind.upper(), addr[0])
+            log.info("%s connection from %s", kind.upper(), addr[0])
             if kind == "bt":
                 # the same phone again: its old link is dead even if the timeout hasn't noticed yet
                 for old in [x for x in list(self.sessions) if x.kind == "bt" and x.peer == addr[0] and x.alive]:
-                    log.info("%s voltou a ligar: a fechar a ligação antiga", old.device)
+                    log.info("%s reconnected: closing previous connection", old.device)
                     old.alive = False
                     old.t.close()
             self._spawn(SocketTransport(conn), addr[0], kind)
@@ -917,7 +917,7 @@ class AgentServer:
             try:
                 out.append((p, self._listen(p)))
             except OSError as e:
-                log.info("Web: porta %s indisponível (%s): fica só a porta %s", p, e, self.config["web_port"])
+                log.info("Web: port %s unavailable (%s): keeping port %s only", p, e, self.config["web_port"])
         return out
 
     def _run_web(self):
@@ -964,18 +964,18 @@ class AgentServer:
                             self._start_mdns(ips)
                         self._https_info()
                     except Exception as e:  # noqa: BLE001
-                        log.warning("Web: endereço/certificado não renovado: %s", e)
+                        log.warning("Web: address/certificate not renewed: %s", e)
                 continue
             except OSError as e:
                 if main and not self.stopping:
-                    self._set(self.web, "error", f"accept falhou: {e}")
+                    self._set(self.web, "error", f"accept failed: {e}")
                 break
             threading.Thread(target=self._web_conn, args=(conn, addr), daemon=True, name="web-http").start()
         srv.close()
 
     def _web_conn(self, conn, addr):
         def on_ws(transport, a):
-            log.info("Ligação WEB de %s", a[0])
+            log.info("WEB connection from %s", a[0])
             self._spawn(transport, a[0], "web")
         web.handle_connection(conn, addr, on_ws, self._https)   # closes the socket unless handed over
 

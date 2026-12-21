@@ -6,7 +6,7 @@ macros the user wrote on the PC. It can never send arbitrary commands.
 Macro script (one step per line, '#' starts a comment):
     key ctrl+shift+m        press a key combination
     down shift / up shift   hold / release a key
-    type Olá mundo          type text (unicode)
+    type Hello world        type text (unicode)
     wait 250                pause in ms (max 10000)
     open C:\\app.exe | URL   open a file, app, folder or URL (as the normal user)
     run notepad.exe a.txt   run a command line (hidden window)
@@ -110,30 +110,30 @@ def _k(combo):
 
 # id: (name, group, icon, confirm, param, state_sensor, fn(value))
 BUILTINS = {
-    "media.play_pause": ("Play / Pausa", "g.media", "play_pause", False, None, None, _k("media_play_pause")),
-    "media.prev": ("Anterior", "g.media", "skip_previous", False, None, None, _k("media_prev")),
-    "media.next": ("Seguinte", "g.media", "skip_next", False, None, None, _k("media_next")),
-    "media.stop": ("Parar", "g.media", "stop", False, None, None, _k("media_stop")),
+    "media.play_pause": ("Play / Pause", "g.media", "play_pause", False, None, None, _k("media_play_pause")),
+    "media.prev": ("Previous", "g.media", "skip_previous", False, None, None, _k("media_prev")),
+    "media.next": ("Next", "g.media", "skip_next", False, None, None, _k("media_next")),
+    "media.stop": ("Stop", "g.media", "stop", False, None, None, _k("media_stop")),
     "volume.down": ("Volume -", "g.audio", "volume_down", False, None, "audio.volume", _k("volume_down")),
     "volume.up": ("Volume +", "g.audio", "volume_up", False, None, "audio.volume", _k("volume_up")),
-    "volume.mute": ("Silenciar", "g.audio", "volume_off", False, None, "audio.mute", _mute),
+    "volume.mute": ("Mute", "g.audio", "volume_off", False, None, "audio.mute", _mute),
     "volume.set": ("Volume", "g.audio", "volume_up", False, {"min": 0, "max": 100, "step": 1, "unit": "%"},
                    "audio.volume", _vol),
-    "mic.mute": ("Microfone on/off", "g.audio", "mic_off", False, None, "audio.mic_mute", lambda _v=None: _mic_mute()),
-    "sys.lock": ("Bloquear PC", "g.system", "lock", False, None, None, lambda _v=None: ctypes.windll.user32.LockWorkStation()),
-    "sys.monitor_off": ("Desligar ecrã", "g.system", "monitor_off", False, None, None, lambda _v=None: _monitor_off()),
-    "sys.show_desktop": ("Mostrar ambiente de trabalho", "g.system", "desktop", False, None, None, _k("win+d")),
-    "sys.task_manager": ("Gestor de Tarefas", "g.system", "apps", False, None, None, _k("ctrl+shift+esc")),
-    "sys.next_app": ("Programa seguinte", "g.system", "layers", False, None, None, _k("alt+tab")),
-    "sys.task_view": ("Vista de tarefas", "g.system", "grid", False, None, None, _k("win+tab")),
-    "sys.desktop_next": ("Ambiente de trabalho seguinte", "g.system", "desktop", False, None, None, _k("ctrl+win+right")),
-    "sys.desktop_prev": ("Ambiente de trabalho anterior", "g.system", "desktop", False, None, None, _k("ctrl+win+left")),
-    "sys.screenshot": ("Captura de ecrã", "g.system", "screenshot", False, None, None, _k("win+printscreen")),
-    "sys.snip": ("Recorte de ecrã", "g.system", "crop", False, None, None, _k("win+shift+s")),
-    "sys.sleep": ("Suspender", "g.power", "bedtime", True, None, None, lambda _v=None: _sleep()),
-    "sys.signout": ("Terminar sessão", "g.power", "logout", True, None, None, lambda _v=None: _shutdown(["/l"])),
-    "sys.restart": ("Reiniciar", "g.power", "restart", True, None, None, lambda _v=None: _shutdown(["/r", "/t", "0"])),
-    "sys.shutdown": ("Encerrar", "g.power", "power", True, None, None, lambda _v=None: _shutdown(["/s", "/t", "0"])),
+    "mic.mute": ("Microphone on/off", "g.audio", "mic_off", False, None, "audio.mic_mute", lambda _v=None: _mic_mute()),
+    "sys.lock": ("Lock PC", "g.system", "lock", False, None, None, lambda _v=None: ctypes.windll.user32.LockWorkStation()),
+    "sys.monitor_off": ("Turn off screen", "g.system", "monitor_off", False, None, None, lambda _v=None: _monitor_off()),
+    "sys.show_desktop": ("Show desktop", "g.system", "desktop", False, None, None, _k("win+d")),
+    "sys.task_manager": ("Task Manager", "g.system", "apps", False, None, None, _k("ctrl+shift+esc")),
+    "sys.next_app": ("Next program", "g.system", "layers", False, None, None, _k("alt+tab")),
+    "sys.task_view": ("Task view", "g.system", "grid", False, None, None, _k("win+tab")),
+    "sys.desktop_next": ("Next desktop", "g.system", "desktop", False, None, None, _k("ctrl+win+right")),
+    "sys.desktop_prev": ("Previous desktop", "g.system", "desktop", False, None, None, _k("ctrl+win+left")),
+    "sys.screenshot": ("Screenshot", "g.system", "screenshot", False, None, None, _k("win+printscreen")),
+    "sys.snip": ("Snip screen", "g.system", "crop", False, None, None, _k("win+shift+s")),
+    "sys.sleep": ("Sleep", "g.power", "bedtime", True, None, None, lambda _v=None: _sleep()),
+    "sys.signout": ("Sign out", "g.power", "logout", True, None, None, lambda _v=None: _shutdown(["/l"])),
+    "sys.restart": ("Restart", "g.power", "restart", True, None, None, lambda _v=None: _shutdown(["/r", "/t", "0"])),
+    "sys.shutdown": ("Shut down", "g.power", "power", True, None, None, lambda _v=None: _shutdown(["/s", "/t", "0"])),
 }
 
 ICONS = ["bolt", "play_pause", "skip_next", "skip_previous", "stop", "volume_up", "volume_down", "volume_off",
@@ -254,7 +254,7 @@ class ActionEngine:
         used by a different macro get a new id; references between them follow.
         Returns (macros added, macros already present, renamed ids, imported profiles)."""
         if not isinstance(data, dict) or data.get("format") != EXPORT_FORMAT:
-            raise ValueError("este ficheiro não é uma exportação de macros do SideDeck Hub")
+            raise ValueError("this file is not a SideDeck Hub macro export")
         current = {m["id"]: m for m in self.macros()}
         incoming = [m for m in data.get("macros") or [] if isinstance(m, dict) and m.get("id")]
         remap, same = {}, set()
@@ -325,12 +325,12 @@ class ActionEngine:
                 from ..integrations import pcinfo
                 if action_id == "pc.clip_set":
                     pcinfo.write_clipboard(value)
-                    log.info("Área de transferência: texto recebido de um aparelho (%d caracteres)", len(str(value or "")))
+                    log.info("Clipboard: text received from device (%d chars)", len(str(value or "")))
                     return True, t("a.clip_sent")
                 return True, t("a.opened", name=pcinfo.open_recent(value))
             if action_id in BUILTINS:
                 res = BUILTINS[action_id][6](value)
-                log.info("Ação %s%s", action_id, f" ({value})" if value is not None else "")
+                log.info("Action %s%s", action_id, f" ({value})" if value is not None else "")
                 return True, res if isinstance(res, str) else t(action_id)
             macro = next((m for m in self.macros() if m["id"] == action_id), None)
             if macro is None:
@@ -339,7 +339,7 @@ class ActionEngine:
             self.run_macro(macro)
             return True, macro.get("name") or "Macro"
         except Exception as e:  # noqa: BLE001
-            log.warning("Ação %s falhou: %s", action_id, e)
+            log.warning("Action %s failed: %s", action_id, e)
             return False, str(e)
 
     @staticmethod

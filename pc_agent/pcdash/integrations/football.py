@@ -36,8 +36,8 @@ LEAGUES = [
     ("ksa.1", "Saudi Arabia · Pro League"),
     ("uefa.champions", "UEFA Champions League"), ("uefa.europa", "UEFA Europa League"),
     ("uefa.europa.conf", "UEFA Conference League"),
-    ("fifa.world", "Seleções · FIFA World Cup"), ("uefa.euro", "Seleções · UEFA Euro"),
-    ("uefa.nations", "Seleções · UEFA Nations League"), ("fifa.worldq.uefa", "Seleções · Qualificação Europa"),
+    ("fifa.world", "International · FIFA World Cup"), ("uefa.euro", "International · UEFA Euro"),
+    ("uefa.nations", "International · UEFA Nations League"), ("fifa.worldq.uefa", "International · European Qualifiers"),
 ]
 _LEAGUE_IDS = {k for k, _ in LEAGUES}
 
@@ -97,10 +97,10 @@ def fetch(kind, league, team=""):
             continue
         with _SRC_LOCK:
             if _WORKING.get(kind, 0) != i:
-                log.info("Futebol: ESPN responde agora em %s (%s)", urllib.parse.urlsplit(url).netloc, kind)
+                log.info("Football: ESPN now responding at %s (%s)", urllib.parse.urlsplit(url).netloc, kind)
             _WORKING[kind] = i
         return d
-    log.info("Futebol: nenhum endereço da ESPN respondeu (%s): %s", kind, err)
+    log.info("Football: no ESPN endpoint responded (%s): %s", kind, err)
     raise ConnectionError(f"ESPN {kind}: {err}")
 
 
@@ -334,7 +334,7 @@ def team_list(config, league, source=None, key=None):
         try:
             return p.teams(league), p.key
         except Exception as e:  # noqa: BLE001
-            log.info("Futebol: equipas indisponíveis em %s (%s)", p.name, type(e).__name__)
+            log.info("Football: teams unavailable on %s (%s)", p.name, type(e).__name__)
     return [], ""
 
 
@@ -406,7 +406,7 @@ class FootballWorker(Worker):
                 today, p = cand.today(league), cand
                 break
             except Exception as e:  # noqa: BLE001 - no answer, no key, the plan's limit: the next source
-                log.info("Futebol: %s sem resposta (%s)", cand.name, type(e).__name__)
+                log.info("Football: %s did not respond (%s)", cand.name, type(e).__name__)
         if p is None:
             # no source answers: what was shown stays, marked as old, and it is tried again in 2 minutes
             old = self.hub.info.get("football")
@@ -416,7 +416,7 @@ class FootballWorker(Worker):
             return
         if p.key != self._src:
             if self._src:
-                log.info("Futebol: dados agora de %s", p.name)
+                log.info("Football: data now from %s", p.name)
             self._src, self._table_t, self._sched_t = p.key, 0, 0
         team = self._team_in(p, league)
         live = any(e["state"] == "in" for e in today)
@@ -473,7 +473,7 @@ class FootballWorker(Worker):
             self.hub.notify("⚽ " + score, g.get("comp") or "")
         if cur[0] == "in" and (cur[1] > prev[1] or cur[2:] != prev[2:]):
             last = g["goals"][-1] if g["goals"] else None
-            self.hub.notify(f"⚽ GOLO! {score}", f'{last["player"]} {last["min"]}'.strip() if last else "")
+            self.hub.notify(f"⚽ GOAL! {score}", f'{last["player"]} {last["min"]}'.strip() if last else "")
         if prev[0] == "in" and cur[0] == "post":
             self.hub.notify("🏁 " + score, g.get("detail") or "")
 
@@ -483,15 +483,15 @@ def demo_block():
     now = int(time.time() * 1000)
     iso = lambda h: datetime.fromtimestamp(time.time() + h * 3600, timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     T = lambda i, n, a, s=None: {"id": i, "name": n, "abbr": a, "score": s}
-    me, them = ("10", "Atlético Ribeira", "ATR"), ("11", "Porto Azul", "PAZ")
+    me, them = ("10", "River Athletic", "RAT"), ("11", "Blue Harbor FC", "BHF")
     game = {"id": "g1", "date": iso(-1), "state": "in", "clock": "67'", "detail": "67'", "comp": "Demo League",
             "home": dict(T(*me, "2"), logo=None), "away": dict(T(*them, "1"), logo=None),
             "goals": [{"team": "home", "player": "R. Silva", "min": "23'", "pen": False, "og": False},
                       {"team": "away", "player": "T. Costa", "min": "41'", "pen": True, "og": False},
                       {"team": "home", "player": "M. Duarte", "min": "58'", "pen": False, "og": False}], "reds": 0}
-    names = [them, me, ("12", "Leões do Sul", "LDS"), ("13", "Minho United", "MIU"), ("14", "Vila Nova", "VNO"),
-             ("15", "Serra Atlético", "SER"), ("16", "Oceano FC", "OCE"), ("17", "Real Planalto", "RPL"),
-             ("18", "Estrela da Costa", "EDC"), ("19", "Vale Verde", "VVE")]
+    names = [them, me, ("12", "South Lions", "SLI"), ("13", "North United", "NUN"), ("14", "Newtown FC", "NTF"),
+             ("15", "Hillside Athletic", "HSA"), ("16", "Ocean FC", "OCE"), ("17", "Highland Rovers", "HLR"),
+             ("18", "Coast Star", "CST"), ("19", "Green Valley", "GVL")]
     today = [game,
              {"id": "g2", "date": iso(-1.2), "state": "in", "clock": "54'", "detail": "54'", "comp": "", "home": T(*names[3], "1"), "away": T(*names[4], "1"), "goals": [], "reds": 0},
              {"id": "g3", "date": iso(2), "state": "pre", "clock": "", "detail": "", "comp": "", "home": T(*names[2]), "away": T(*names[5]), "goals": [], "reds": 0},

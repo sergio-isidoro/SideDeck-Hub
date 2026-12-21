@@ -65,7 +65,7 @@ def app_icon(target, size=96):
     path = target if target.lower().startswith(APPS_FOLDER) else os.path.expandvars(target.strip('"'))
     hr = shell32.SHCreateItemFromParsingName(path, None, byref(iid), byref(ptr))
     if hr != 0 or not ptr:
-        raise OSError(f"sem ícone para {target}")
+        raise OSError(f"no icon for {target}")
     factory = ctypes.cast(ptr, POINTER(IShellItemImageFactory))
     try:
         hbm = factory.GetImage(_SIZE(size, size), 0x1 | 0x4)  # SIIGBF_BIGGERSIZEOK | SIIGBF_ICONONLY

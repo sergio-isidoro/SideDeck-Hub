@@ -76,7 +76,7 @@ class Hub:
         level = level if level in ("info", "ok", "warn", "crit") else "info"
         self._send({"type": "notify", "title": str(title)[:120], "text": str(text)[:1000], "level": level,
                     "t": int(time.time() * 1000)}, "notify")
-        log.info("Notificação: %s", title)
+        log.info("Notification: %s", title)
 
     def ask(self, title, text, options, timeout=60.0):
         """Asks the phones and waits. Returns the chosen option id, or None (no phone, or no answer)."""

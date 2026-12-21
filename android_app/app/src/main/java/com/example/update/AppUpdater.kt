@@ -10,6 +10,7 @@ import com.example.BuildConfig
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
@@ -64,20 +65,27 @@ class AppUpdater(private val appContext: Context) {
     companion object {
         const val REPO = "sergio-isidoro/SideDeck-Hub"
         const val RELEASES_LATEST_API = "https://api.github.com/repos/$REPO/releases/latest"
+        const val RELEASES_LIST_API = "https://api.github.com/repos/$REPO/releases?per_page=10"
         const val RELEASES_HTML = "https://github.com/$REPO/releases"
         const val DOWNLOAD_PREFIX = "https://github.com/$REPO/releases/download/"
         const val CHECK_INTERVAL_MS = 12 * 3600_000L
+
+        private val assetVersionRegex = Regex("(?<![0-9a-zA-Z])[vV]?(\\d+(?:\\.\\d+){1,3})(?![0-9])")
+        private val assetExtRegex = Regex("\\.(apk|exe)$", RegexOption.IGNORE_CASE)
 
         private val json = Json {
             ignoreUnknownKeys = true
             isLenient = true
         }
 
-        fun parseLatestReleaseJson(rawJson: String): ReleaseInfo {
-            val obj = json.parseToJsonElement(rawJson) as? JsonObject
-                ?: throw IOException("Invalid release JSON")
+        fun extractVersionFromAssetName(assetName: String): String? {
+            val stem = assetName.replace(assetExtRegex, "")
+            return assetVersionRegex.find(stem)?.groupValues?.getOrNull(1)
+        }
+
+        private fun parseReleaseObject(obj: JsonObject): ReleaseInfo {
             val tag = obj["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val version = tag.trimStart('v', 'V').trim()
+            val tagVersion = tag.trimStart('v', 'V').trim()
             val htmlUrl = obj["html_url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: RELEASES_HTML
             val notes = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty().trim().take(600)
 
@@ -92,21 +100,64 @@ class AppUpdater(private val appContext: Context) {
                 }
             }
 
-            val apkName = assetsMap.keys.firstOrNull {
+            val preferredApks = assetsMap.keys.filter {
                 it.lowercase().startsWith("sidedeck") && it.lowercase().endsWith(".apk")
-            } ?: assetsMap.keys.firstOrNull { it.lowercase().endsWith(".apk") }
+            }
+            val apkCandidates = preferredApks.ifEmpty {
+                assetsMap.keys.filter { it.lowercase().endsWith(".apk") }
+            }
+
+            var apkName: String? = null
+            var resolvedVersion = ""
+            for (candidate in apkCandidates) {
+                val candidateVersion = extractVersionFromAssetName(candidate) ?: tagVersion
+                if (apkName == null || VersionComparator.isNewer(candidateVersion, resolvedVersion)) {
+                    apkName = candidate
+                    resolvedVersion = candidateVersion
+                }
+            }
 
             val apkUrl = apkName?.let { assetsMap[it] }
             val shaUrl = apkName?.let { assetsMap["$it.sha256"] }
 
             return ReleaseInfo(
-                version = version,
+                version = resolvedVersion,
                 htmlUrl = htmlUrl,
                 notes = notes,
                 apkName = apkName,
                 apkUrl = apkUrl,
                 shaUrl = shaUrl
             )
+        }
+
+        fun parseLatestReleaseJson(rawJson: String): ReleaseInfo {
+            val obj = json.parseToJsonElement(rawJson) as? JsonObject
+                ?: throw IOException("Invalid release JSON")
+            return parseReleaseObject(obj)
+        }
+
+        fun parseReleasesJson(rawJson: String): ReleaseInfo? {
+            val el = json.parseToJsonElement(rawJson)
+            val list = when (el) {
+                is JsonArray -> el.mapNotNull { it as? JsonObject }
+                is JsonObject -> listOf(el)
+                else -> throw IOException("Invalid releases JSON")
+            }
+
+            var best: ReleaseInfo? = null
+            for (obj in list) {
+                val draft = obj["draft"]?.jsonPrimitive?.booleanOrNull == true
+                val prerelease = obj["prerelease"]?.jsonPrimitive?.booleanOrNull == true
+                if (draft || prerelease) continue
+
+                val info = parseReleaseObject(obj)
+                if (info.apkUrl.isNullOrBlank() || info.version.isBlank()) continue
+
+                if (best == null || VersionComparator.isNewer(info.version, best.version)) {
+                    best = info
+                }
+            }
+            return best
         }
     }
 
@@ -118,9 +169,9 @@ class AppUpdater(private val appContext: Context) {
 
     private val userAgent = "SideDeckHub-Android/${BuildConfig.VERSION_NAME}"
 
-    fun fetchLatestRelease(): ReleaseInfo {
+    fun fetchLatestRelease(): ReleaseInfo? {
         val req = Request.Builder()
-            .url(RELEASES_LATEST_API)
+            .url(RELEASES_LIST_API)
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", userAgent)
             .build()
@@ -129,7 +180,7 @@ class AppUpdater(private val appContext: Context) {
                 throw IOException("HTTP ${resp.code}")
             }
             val body = resp.body?.string() ?: throw IOException("Empty response")
-            return parseLatestReleaseJson(body)
+            return parseReleasesJson(body)
         }
     }
 

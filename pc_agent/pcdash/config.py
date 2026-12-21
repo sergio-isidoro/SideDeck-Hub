@@ -5,7 +5,7 @@ import threading
 
 APP_NAME = "SideDeckHub"
 LEGACY_NAME = "PCDashboard"          # the name before (folders, registry): moved over, then removed
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 PROTOCOL_VERSION = 2
 
 # Custom RFCOMM service UUID. The Android app connects with this same UUID.
@@ -16,7 +16,7 @@ LEGACY_CONFIG_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 LOG_PATH = os.path.join(CONFIG_DIR, "agent.log")
 CRASH_PATH = os.path.join(CONFIG_DIR, "crash.log")
-QUIT_FLAG = os.path.join(CONFIG_DIR, "quit.flag")   # "Sair" was asked: the supervisor must not restart
+QUIT_FLAG = os.path.join(CONFIG_DIR, "quit.flag")   # "Quit" was requested: the supervisor must not restart
 
 DEFAULTS = {
     "win_w": 0, "win_h": 0,       # the window's last size (logical px); 0 = the default size

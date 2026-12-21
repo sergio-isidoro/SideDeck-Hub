@@ -40,9 +40,9 @@ def setup_logging():
     for noisy in ("PyHardwareMonitor", "pywebview", "comtypes"):
         logging.getLogger(noisy).setLevel(logging.ERROR)
     log = logging.getLogger("pcdash")
-    sys.excepthook = lambda t, v, tb: log.critical("Erro não tratado", exc_info=(t, v, tb))
+    sys.excepthook = lambda t, v, tb: log.critical("Unhandled error", exc_info=(t, v, tb))
     threading.excepthook = lambda a: log.critical(
-        "Erro não tratado na thread %s", a.thread.name if a.thread else "?",
+        "Unhandled error in thread %s", a.thread.name if a.thread else "?",
         exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
     # crashes in native code (drivers, .NET) never reach Python: dump the stacks to a file
     global _crash_file
@@ -68,7 +68,7 @@ def _clear_quit_flag():
 
 def supervise(argv):
     """Runs the agent in a child process and restarts it after a crash. A normal exit
-    (Sair, uninstall, update, restart as admin) or 'already running' ends this too."""
+    (Quit, uninstall, update, restart as admin) or 'already running' ends this too."""
     exe, args = winutil.launch_command([a for a in argv if a != "--no-elevate"] + ["--no-elevate"])
     env = dict(os.environ, PCDASH_WORKER="1")
     restarts = []
@@ -78,16 +78,16 @@ def supervise(argv):
         if rc in (0, EXIT_ALREADY_RUNNING):
             return rc
         if _clear_quit_flag():
-            # the user chose Sair and the agent crashed while closing: it must stay closed
-            _supervisor_log(f"O agente falhou ao terminar (código {rc & 0xFFFFFFFF:#x}); não reinicio")
+            # the user chose Quit and the agent crashed while closing: it must stay closed
+            _supervisor_log(f"Agent failed while exiting (code {rc & 0xFFFFFFFF:#x}); not restarting")
             return 0
         now = time.time()
         restarts = [t for t in restarts if now - t < RESTART_WINDOW_S] + [now]
         if len(restarts) > MAX_RESTARTS:
-            _supervisor_log(f"O agente falhou {len(restarts)} vezes em {RESTART_WINDOW_S // 60} min; não volto a "
-                            f"reiniciar (código {rc & 0xFFFFFFFF:#x})")
+            _supervisor_log(f"Agent failed {len(restarts)} times in {RESTART_WINDOW_S // 60} min; will not "
+                            f"restart again (code {rc & 0xFFFFFFFF:#x})")
             return rc
-        _supervisor_log(f"O agente terminou inesperadamente (código {rc & 0xFFFFFFFF:#x}); a reiniciar")
+        _supervisor_log(f"Agent exited unexpectedly (code {rc & 0xFFFFFFFF:#x}); restarting")
         time.sleep(3)
 
 
@@ -165,7 +165,7 @@ def main(argv=None):
 
     setup_logging()
     log = logging.getLogger("pcdash")
-    log.info("A iniciar (admin=%s)", winutil.is_admin())
+    log.info("Starting (admin=%s)", winutil.is_admin())
 
     if args.headless:
         from .agent import Agent

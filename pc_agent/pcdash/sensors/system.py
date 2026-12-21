@@ -216,7 +216,7 @@ class SystemProvider(Provider):
             from .pdh import DiskCounters
             self._pdh = DiskCounters()
         except Exception as e:  # noqa: BLE001
-            log.info("Contadores de disco indisponíveis: %s", e)
+            log.info("Disk counters unavailable: %s", e)
             self._pdh = None
         self._sensors = self._build()
 
@@ -322,7 +322,7 @@ class SystemProvider(Provider):
         at = next((i for i, x in enumerate(rest) if x.cat != "CPU" and x.cat != "RAM" and x.cat != "Disk"), len(rest))
         self._sensors = rest[:at] + vols + rest[at:]
         self._volumes = volumes  # replaced, never changed in place: read() may be iterating the old one
-        log.info("Volumes: %s", ", ".join(m for m in volumes.values()) or "nenhum")
+        log.info("Volumes: %s", ", ".join(m for m in volumes.values()) or "none")
         return True
 
     # ---------- reading ----------

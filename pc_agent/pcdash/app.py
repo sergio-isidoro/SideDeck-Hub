@@ -142,9 +142,9 @@ class Api:
         if bool(on):
             c["log_enabled"] = True
             self._app.logbuf.set_enabled(True)
-            log.info("Registo ligado")
+            log.info("Logging enabled")
         else:
-            log.info("Registo desligado")
+            log.info("Logging disabled")
             c["log_enabled"] = False
             self._app.logbuf.set_enabled(False)
         c.save()
@@ -240,7 +240,7 @@ class Api:
         try:
             return {"ok": True, "apps": winutil.list_apps()}
         except Exception as e:  # noqa: BLE001
-            log.warning("Não foi possível listar as aplicações: %s", e)
+            log.warning("Could not list apps: %s", e)
             return {"ok": False, "apps": [], "msg": str(e)}
 
     def _pick_file(self, *file_types):
@@ -261,7 +261,7 @@ class Api:
             icon_id, image = self._app.agent.actions.add_icon(path)
             return {"ok": True, "id": icon_id, "image": image}
         except Exception as e:  # noqa: BLE001
-            log.warning("Ícone inválido: %s", e)
+            log.warning("Invalid icon: %s", e)
             return {"ok": False, "msg": t("m.bad_image", e=e)}
 
     def delete_icon(self, icon_id):
@@ -273,7 +273,7 @@ class Api:
             icon_id, image = self._app.agent.actions.app_icon(target)
             return {"id": icon_id, "image": image}
         except Exception as e:  # noqa: BLE001
-            log.info("Sem ícone para %s: %s", target, e)
+            log.info("No icon for %s: %s", target, e)
             return None
 
     # ---------------------------------------------------------------- export / import
@@ -287,7 +287,7 @@ class Api:
         data = ag.actions.export_data(ag.profiles.profiles())
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
-        log.info("Macros exportadas para %s", path)
+        log.info("Macros exported to %s", path)
         return {"ok": True, "path": path, "macros": len(data["macros"]), "profiles": len(data["profiles"])}
 
     def import_macros(self):
@@ -308,7 +308,7 @@ class Api:
             prof_ok += ok
             if not ok:
                 prof_err.append(t("m.profile_err", name=p.get("name"), err=" ".join(res)))
-        log.info("Importadas %d macros (%d já existiam) e %d perfis de %s", added, same, prof_ok, path)
+        log.info("Imported %d macros (%d already existed) and %d profiles from %s", added, same, prof_ok, path)
         return {"ok": True, "added": added, "same": same, "renamed": renamed, "profiles": prof_ok,
                 "errors": prof_err}
 
@@ -407,7 +407,7 @@ class Api:
             self.restart_server()
         if self._app.agent and any(c[k] != before_int[k] for k in INTEGRATION_KEYS):
             self._app.agent.integrations_changed()
-        log.info("Definições guardadas. %s", msg)
+        log.info("Settings saved. %s", msg)
         return {"ok": ok, "msg": msg}
 
     # ---------------------------------------------------------------- settings file (Settings > System)
@@ -424,7 +424,7 @@ class Api:
                 json.dump(settings_export(self._app.config.data, bool(secrets)), f, ensure_ascii=False, indent=2)
         except OSError as e:
             return {"ok": False, "msg": t("ed.io_fail", e=e)}
-        log.info("Definições exportadas para %s%s", path, " (com chaves e palavras-passe)" if secrets else "")
+        log.info("Settings exported to %s%s", path, " (with keys and passwords)" if secrets else "")
         return {"ok": True, "msg": t("set.io_saved", path=path)}
 
     def settings_import(self):
@@ -439,7 +439,7 @@ class Api:
             with open(path, encoding="utf-8") as f:
                 vals = settings_import(json.load(f))
         except (OSError, ValueError) as e:
-            log.info("Definições: %s não é um ficheiro de definições (%s)", path, e)
+            log.info("Settings: %s is not a settings file (%s)", path, e)
             return {"ok": False, "msg": t("set.io_bad")}
         c = self._app.config
         lists = {k: vals.pop(k) for k in list(vals) if isinstance(vals[k], (list, dict)) and k not in ("calendar_urls", "ha_entities")}
@@ -451,7 +451,7 @@ class Api:
                 self._app.agent._actions_changed()   # macros, icons and profiles
             except Exception as e:  # noqa: BLE001
                 log.debug("settings import: %s", e)
-        log.info("Definições importadas de %s (%d)", path, len(vals) + len(lists))
+        log.info("Settings imported from %s (%d)", path, len(vals) + len(lists))
         return {"ok": bool(res and res.get("ok", True)), "msg": t("set.io_loaded", n=len(vals) + len(lists))}
 
     # ---------------------------------------------------------------- rules, profiles and alerts file
@@ -468,7 +468,7 @@ class Api:
                 json.dump(rules_export(self._app.config.data), f, ensure_ascii=False, indent=2)
         except OSError as e:
             return {"ok": False, "msg": t("ed.io_fail", e=e)}
-        log.info("Regras, perfis e alertas exportados para %s", path)
+        log.info("Rules, profiles, and alerts exported to %s", path)
         return {"ok": True, "msg": t("set.io_saved", path=path)}
 
     def rules_import(self):
@@ -484,7 +484,7 @@ class Api:
             with open(path, encoding="utf-8") as f:
                 vals = rules_import(json.load(f), c.data)
         except (OSError, ValueError) as e:
-            log.info("Regras: %s não é um ficheiro de regras (%s)", path, e)
+            log.info("Rules: %s is not a rules file (%s)", path, e)
             return {"ok": False, "msg": t("mod.io_bad")}
         for k, v in vals.items():
             c[k] = v
@@ -502,7 +502,7 @@ class Api:
                         obj.refresh()
                 except Exception as e:  # noqa: BLE001
                     log.debug("rules import: %s", e)
-        log.info("Regras, perfis e alertas importados de %s", path)
+        log.info("Rules, profiles, and alerts imported from %s", path)
         return {"ok": True, "msg": t("mod.io_loaded")}
 
     # ---------------------------------------------------------------- web dashboard
@@ -589,7 +589,7 @@ class Api:
             updates.install(latest)
             return {"ok": True, "msg": t("u.started")}
         except Exception as e:  # noqa: BLE001
-            log.warning("Atualização falhou: %s", e)
+            log.warning("Update failed: %s", e)
             return {"ok": False, "msg": str(e), "url": latest.get("url")}
 
     # ---------------------------------------------------------------- alerts
@@ -709,7 +709,7 @@ class Api:
                 json.dump(data, f, ensure_ascii=False, indent=2)
         except OSError as e:
             return {"ok": False, "msg": t("ed.io_fail", e=e)}
-        log.info("Dashboard do editor exportado para %s", path)
+        log.info("Editor dashboard exported to %s", path)
         return {"ok": True, "msg": t("ed.exported", path=path)}
 
     # ---------------------------------------------------------------- pictures (IMAGE widget)
@@ -756,7 +756,7 @@ class Api:
         c.save()
         if self._app.agent:
             self._app.agent.integrations_changed()
-        log.info("Calendário importado: %s", name)
+        log.info("Calendar imported: %s", name)
         return {"ok": True, "msg": t("set.cal_ok", name=name), "urls": urls}
 
     def media_pick(self):
@@ -776,7 +776,7 @@ class Api:
                 added.append(item)
             except (OSError, ValueError) as e:
                 failed.append({"name": os.path.basename(path), "why": t("ed.img_" + str(e)) if str(e) in ("too_big", "not_image", "anim_too_big") else str(e)})
-        log.info("Editor: %d imagens adicionadas, %d recusadas", len(added), len(failed))
+        log.info("Editor: %d images added, %d rejected", len(added), len(failed))
         return {"added": added, "failed": failed}
 
     def media_urls(self, ids):
@@ -816,7 +816,7 @@ class Api:
         if not out:
             return {"ok": False, "msg": t("ed.io_bad")}
         active = data.get("active") if isinstance(data, dict) else None
-        log.info("Dashboard importado para o editor de %s (%d modos)", path, len(out))
+        log.info("Dashboard imported into editor from %s (%d modes)", path, len(out))
         return {"ok": True, "modes": out, "active": active if isinstance(active, str) else None,
                 "file": os.path.basename(path)}
 
@@ -830,7 +830,7 @@ class Api:
         if "view" not in s.features:
             return {"ok": False, "msg": t("ed.view_old")}
         s.push_view(view)
-        log.info("Editor: apresentação de %s: %s", s.device, view)
+        log.info("Editor: view for %s: %s", s.device, view)
         return {"ok": True}
 
     def editor_set(self, key, modes, active=None):
@@ -838,7 +838,7 @@ class Api:
         if not s:
             return {"ok": False, "msg": t("ed.gone")}
         ok = s.push_dash(modes, active)
-        log.info("Editor: dashboard enviado para %s (%s)", s.device, "aplicado" if ok else "sem confirmação")
+        log.info("Editor: dashboard sent to %s (%s)", s.device, "applied" if ok else "unconfirmed")
         return {"ok": ok, "msg": t("ed.sent" if ok else "ed.no_answer")}
 
     # ---------------------------------------------------------------- about
@@ -873,7 +873,7 @@ class Api:
         try:
             w.tick()
         except Exception as e:  # noqa: BLE001
-            log.info("Verificação de atualizações falhou: %s", e)
+            log.info("Update check failed: %s", e)
             return {"ok": False, "msg": t("ab.check_failed")}
         return {"ok": True, "update": ag.config["update_latest"] or None}
 
@@ -1031,7 +1031,7 @@ class Api:
                 note = "" if ok else msg
             return {"ok": True, "path": installer.INSTALLED_EXE, "note": note}
         except Exception as e:  # noqa: BLE001
-            log.exception("Instalação falhou")
+            log.exception("Installation failed")
             return {"ok": False, "msg": str(e)}
 
     def setup_continue(self):
@@ -1105,9 +1105,9 @@ class DesktopApp:
     # ---------------------------------------------------------------- backend
     def _init_backend(self):
         if self.setup_only:
-            log.info("Instalação: a cópia instalada continua a correr até carregar em Instalar")
+            log.info("Installer: the installed copy stays running until you click Install")
             return
-        log.info("A carregar sensores…")
+        log.info("Loading sensors…")
         try:
             self.agent = Agent(self.config, on_change=self._on_change)
             self.agent.on_update = lambda latest: self._notify(t("u.new", v=latest["version"]) + " " + t("u.new_text"))
@@ -1115,7 +1115,7 @@ class DesktopApp:
             # new sensors (a USB stick): the Sensors page subscribes again to "*"
             self.agent.collector.on_catalog.append(lambda: setattr(self, "_subscribed", None))
         except Exception:  # noqa: BLE001
-            log.exception("Falha ao iniciar o agente")
+            log.exception("Failed to start agent")
             return
         cat = self.agent.collector.catalog
         nv = [s for s in cat if s.cat == "GPU" and "nvidia" in s.group.lower()]
@@ -1129,7 +1129,7 @@ class DesktopApp:
         }
         self.gpu_ids = {k: v for k, v in pick.items() if v}
         self.view_ids = OVERVIEW_IDS + list(self.gpu_ids.values())
-        log.info("%d sensores disponíveis", len(cat))
+        log.info("%d sensors available", len(cat))
         for n in self.agent.collector.notes:
             log.warning(n)
         self.agent.start()
@@ -1137,7 +1137,7 @@ class DesktopApp:
             ok, msg = winutil.set_autostart(True, self.config["run_as_admin"])
             if not ok:
                 winutil.set_autostart(True, False)
-            log.info("Instalado. %s", msg)
+            log.info("Installed. %s", msg)
         self._status_loop()
 
     def language_changed(self):
@@ -1281,7 +1281,7 @@ class DesktopApp:
         if self._quitting:
             return
         self._quitting = True
-        log.info("A terminar")
+        log.info("Shutting down")
         try:
             # if closing crashes (drivers, WebView2), the supervisor sees this and doesn't restart us
             open(QUIT_FLAG, "w").close()

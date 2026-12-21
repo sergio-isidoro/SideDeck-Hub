@@ -49,6 +49,6 @@ class SteamWorker(Worker):
         if game != self._game:
             self._game, self._since = game, int(time.time() * 1000)
             if game:
-                log.info("Steam: a jogar %s", game[1])
+                log.info("Steam: playing %s", game[1])
         self.hub.set_value("steam.playing", 1 if game else 0, "st.playing", "bool", "System", "Steam")
         self.hub.set_info("game", {"appid": game[0], "name": game[1], "since": self._since} if game else None)

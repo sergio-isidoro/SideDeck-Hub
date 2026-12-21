@@ -71,7 +71,7 @@ def _vk(name):
         return VK[name]
     if name.startswith("0x"):
         return int(name, 16)
-    raise ValueError(f"tecla desconhecida: {name!r}")
+    raise ValueError(f"unknown key: {name!r}")
 
 
 def _key_input(vk, up):
@@ -87,7 +87,7 @@ def _send(inputs):
         return
     arr = (INPUT * len(inputs))(*inputs)
     if _user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT)) != len(inputs):
-        raise OSError(ctypes.get_last_error(), "SendInput bloqueado (janela com mais privilégios?)")
+        raise OSError(ctypes.get_last_error(), "SendInput blocked (elevated window in focus?)")
 
 
 def parse_combo(combo):

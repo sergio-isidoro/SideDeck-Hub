@@ -88,7 +88,7 @@ class SdpRecord:
 
     def register(self):
         if _ws2.WSASetServiceW(ctypes.byref(self._qs), RNRSERVICE_REGISTER, 0) != 0:
-            raise OSError(_ws2.WSAGetLastError(), "WSASetService(REGISTER) falhou")
+            raise OSError(_ws2.WSAGetLastError(), "WSASetService(REGISTER) failed")
         self.registered = True
 
     def unregister(self):
