@@ -41,7 +41,7 @@ Phone → PC   {"type":"hello","proto":2,"app":"1.1.0","device":"Infinix X693",
 PC → Phone   {"type":"auth","state":"pending","msg":"Approve this phone in the SideDeck Hub window on the PC."}
              ... the user selects Approve on the PC ...
 PC → Phone   {"type":"auth","state":"approved","token":"Jx3...q8"}
-PC → Phone   {"type":"hello","proto":2,"agent":"1.1.0","host":"MY-PC","os":"Windows-11","admin":true,
+PC → Phone   {"type":"hello","proto":2,"agent":"1.1.1","host":"MY-PC","os":"Windows-11","admin":true,
               "transport":"bt","features":["actions","ask","auth","compact","dash","delta","history","info","layouts","modes","notify","profiles","token"],
               "t":1793374380523,"notes":[]}
 PC → Phone   {"type":"catalog","sensors":[...]}

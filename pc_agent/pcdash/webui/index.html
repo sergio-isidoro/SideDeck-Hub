@@ -777,8 +777,10 @@ body.ed-dragging .ed-pbar.on{display:flex}
   <label class="switch"><input type="checkbox" id="iDesk" checked><span class="t"></span><span class="l" data-t="inst.desktop"></span></label>
   <label class="switch"><input type="checkbox" id="iAuto" checked><span class="t"></span><span class="l" data-t="set.autostart"></span></label>
   <label class="switch" id="iPawRow"><input type="checkbox" id="iPaw" checked><span class="t"></span><span class="l"><span data-t="inst.paw"></span><small data-t="inst.paw_hint"></small></span></label>
+  <div id="instChecks" class="card col" style="display:none;background:#0e131c;margin-top:12px;gap:8px"></div>
   <div class="err" id="instErr"></div>
-  <div class="row" style="margin-top:18px"><button class="btn ghost" onclick="skipInstall()" data-t="inst.skip"></button><span class="spacer"></span>
+  <div class="row" style="margin-top:18px;gap:8px"><button class="btn ghost" onclick="skipInstall()" data-t="inst.skip"></button><span class="spacer"></span>
+    <button class="btn" id="instRetryBtn" style="display:none" onclick="retryInstallDrivers()" data-t="inst.retry_drv"></button>
     <button class="btn primary" id="instBtn" onclick="doInstall()" data-t="inst.install"></button></div>
 </div></div>
 
@@ -1050,10 +1052,10 @@ function go(p){
 const STATS = [
   {k:'cpu.load', label:'CPU', icon:'cpu', color:'#4f8cff', unit:'%'},
   {k:'ram.load', label:'RAM', icon:'memory', color:'#a78bfa', unit:'%', sub:'ram.used'},
-  {g:'gpu_load', label:'GPU NVIDIA', icon:'gpu', color:'#22c55e', unit:'%'},
+  {g:'gpu_load', label:'GPU', icon:'gpu', color:'#22c55e', unit:'%'},
   {g:'gpu_temp', label:'GPU Temp', icon:'temp', color:'#f97316', unit:'°C'},
   {g:'cpu_temp', label:'CPU Temp', icon:'temp', color:'#ef4444', unit:'°C'},
-  {g:'igpu_load', label:'iGPU Intel', icon:'gpu', color:'#22d3ee', unit:'%'},
+  {g:'igpu_load', label:'iGPU', icon:'gpu', color:'#22d3ee', unit:'%'},
   {k:'audio.volume', label:'stat.volume', icon:'volume_up', color:'#eab308', unit:'%'},
 ];
 function statId(s){ return s.k || (S.gpu_ids||{})[s.g]; }
@@ -2834,20 +2836,47 @@ async function pollLogs(){
 }
 
 /* ---------- installer ---------- */
+let installDone = false;
 function checkInstaller(){
   const ins = S.install||{};
   if (ins.needs_install && !installDismissed){
     $('instDir').textContent = ins.install_dir; $('instVer').textContent = T('inst.version', {v:ins.version}) + (ins.installed_version ? T('inst.installed', {v:ins.installed_version}) : '');
-    if (!$('instBtn').disabled) $('instBtn').textContent = T(ins.installed_version ? 'inst.update' : 'inst.install');
-    $('iPawRow').style.display = ins.pawnio ? 'none' : '';
+    if (!installDone && !$('instBtn').disabled) $('instBtn').textContent = T(ins.installed_version ? 'inst.update' : 'inst.install');
+    if (!installDone) $('iPawRow').style.display = ins.pawnio ? 'none' : '';
     show('installer');
   } else hide('installer');
+}
+function renderInstallChecks(checks, note){
+  const box = $('instChecks');
+  if (!box || !checks) return;
+  const row = (ok, key) => `<div class="row small" style="gap:8px"><span style="color:${ok?'#22c55e':'#f59e0b'};font-weight:700">${ok?'✓':'⚠'}</span><span>${esc(T(key))}</span></div>`;
+  box.innerHTML = `<b class="small">${esc(T('inst.chk_title'))}</b>`
+    + row(!!checks.pawnio, checks.pawnio ? 'inst.chk_paw_ok' : 'inst.chk_paw_miss')
+    + row(!!checks.presentmon, checks.presentmon ? 'inst.chk_pm_ok' : 'inst.chk_pm_miss')
+    + (note ? `<div class="small" style="color:#f59e0b">${esc(note)}</div>` : '');
+  box.style.display = 'flex';
 }
 async function installPawnio(btn){
   btn.disabled = true; btn.textContent = T('inst.accept_uac');
   const r = await api('install_tool','pawnio');
   btn.disabled = false; btn.textContent = T('set.install_paw');
-  if (r && r.msg) toast(r.msg);
+  if (r && r.msg) toast(r.msg, !!r.ok);
+}
+async function retryInstallDrivers(){
+  const rb = $('instRetryBtn');
+  rb.disabled = true; $('instErr').textContent = ''; rb.textContent = T('inst.accept_uac');
+  const r = await api('install_tool', 'pawnio');
+  const checks = await api('validate_drivers');
+  rb.disabled = false; rb.textContent = T('inst.retry_drv');
+  const note = r && !r.ok ? (r.msg || '') : '';
+  if (checks) renderInstallChecks(checks, note);
+  if (checks && checks.pawnio && checks.presentmon && checks.exe){
+    rb.style.display = 'none';
+    toast(T('inst.verified'), true);
+    setTimeout(() => api('launch_installed'), 800);
+  } else if (note){
+    toast(note, false);
+  }
 }
 async function skipInstall(){
   // (only the setup was open, the installed copy still running: it closes now, and this copy starts)
@@ -2856,12 +2885,28 @@ async function skipInstall(){
   installDismissed = true; hide('installer');
 }
 async function doInstall(){
+  if (installDone){ api('launch_installed'); return; }
   $('instBtn').disabled = true; $('instErr').textContent = '';
   const paw = !(S.install||{}).pawnio && $('iPaw').checked;
   if (paw) $('instBtn').textContent = T('inst.installing');
   const r = await api('do_install', {desktop:$('iDesk').checked, autostart:$('iAuto').checked, pawnio:paw});
-  if (r && r.ok){ toast(r.note ? T('inst.done_note', {note:r.note}) : T('inst.done')); setTimeout(() => api('launch_installed'), r.note ? 3000 : 600); }
-  else { $('instBtn').disabled = false; $('instErr').textContent = r ? r.msg : T('c.error'); }
+  if (r && r.ok){
+    installDone = true;
+    renderInstallChecks(r.checks, r.note);
+    if (r.all_ready){
+      toast(T('inst.verified'), true);
+      setTimeout(() => api('launch_installed'), 800);
+    } else {
+      $('instBtn').disabled = false;
+      $('instBtn').textContent = T('inst.open_app');
+      $('instRetryBtn').style.display = (r.checks && !r.checks.pawnio) ? '' : 'none';
+      if (r.note) toast(T('inst.done_note', {note:r.note}), false);
+    }
+  } else {
+    $('instBtn').disabled = false;
+    $('instBtn').textContent = T((S.install||{}).installed_version ? 'inst.update' : 'inst.install');
+    $('instErr').textContent = r ? r.msg : T('c.error');
+  }
 }
 
 /* ---------- loop ---------- */

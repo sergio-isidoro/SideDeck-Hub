@@ -134,39 +134,58 @@ class HardwareProvider(Provider):
         cat = parent_cat or _category(hw_type)
         name_count = defaultdict(int)
         totals = {}
-        for s in hw.Sensors:
-            st = self._sts.get(s.SensorType, str(s.SensorType))
-            if st == "SmallData" and "Total" in s.Name and s.Value:
-                totals[s.Name.replace(" Total", " Used")] = float(s.Value)
-                if s.Name == "GPU Memory Total":
-                    totals["D3D Dedicated Memory Used"] = float(s.Value)
-        for s in hw.Sensors:
-            st = self._sts.get(s.SensorType, str(s.SensorType))
-            name = str(s.Name).strip()
-            if not _keep(hw_type if not parent_cat else "Board", st, name):
-                continue
-            if "Total" in name and st == "SmallData":
-                continue  # totals become the max of the "Used" sensor
-            name_count[(st, name)] += 1
-            n = name_count[(st, name)]
-            if n > 1:
-                if name.startswith("D3D"):
-                    continue  # extra copies of the same D3D engine are just noise
-                name = f"{name} #{n}"
-            ident = str(s.Identifier).rsplit("/", 2)
-            sid = f"{alias}.{ident[-2]}.{ident[-1]}".lower()
-            unit = UNITS.get(st, "")
-            vmin, vmax = None, None
-            if unit == "%":
-                vmin, vmax = 0, 100
-            elif st == "SmallData" and name in totals:
-                vmin, vmax = 0, totals[name]
-            group = "s.g_battery" if hw_type == "Battery" else str(hw.Name)
-            self._sensors.append(Sensor(sid, name, unit, cat, group, vmin, vmax))
-            self._by_id[sid] = s
-            self._hw_of[sid] = hw
-        for sub in hw.SubHardware:
-            self._walk(sub, counters, cat)
+        try:
+            raw_sensors = list(hw.Sensors)
+        except Exception as e:  # noqa: BLE001
+            log.debug("sensors list failed for %s: %s", hw.Name, e)
+            raw_sensors = []
+        for s in raw_sensors:
+            try:
+                st = self._sts.get(s.SensorType, str(s.SensorType))
+                if st == "SmallData" and "Total" in s.Name and s.Value:
+                    totals[s.Name.replace(" Total", " Used")] = float(s.Value)
+                    if s.Name == "GPU Memory Total":
+                        totals["D3D Dedicated Memory Used"] = float(s.Value)
+            except Exception as e:  # noqa: BLE001
+                log.debug("total scan failed for sensor on %s: %s", hw.Name, e)
+        for s in raw_sensors:
+            try:
+                st = self._sts.get(s.SensorType, str(s.SensorType))
+                name = str(s.Name).strip()
+                if not _keep(hw_type if not parent_cat else "Board", st, name):
+                    continue
+                if "Total" in name and st == "SmallData":
+                    continue  # totals become the max of the "Used" sensor
+                name_count[(st, name)] += 1
+                n = name_count[(st, name)]
+                if n > 1:
+                    if name.startswith("D3D"):
+                        continue  # extra copies of the same D3D engine are just noise
+                    name = f"{name} #{n}"
+                ident = str(s.Identifier).rsplit("/", 2)
+                sid = f"{alias}.{ident[-2]}.{ident[-1]}".lower()
+                unit = UNITS.get(st, "")
+                vmin, vmax = None, None
+                if unit == "%":
+                    vmin, vmax = 0, 100
+                elif st == "SmallData" and name in totals:
+                    vmin, vmax = 0, totals[name]
+                group = "s.g_battery" if hw_type == "Battery" else str(hw.Name)
+                self._sensors.append(Sensor(sid, name, unit, cat, group, vmin, vmax))
+                self._by_id[sid] = s
+                self._hw_of[sid] = hw
+            except Exception as e:  # noqa: BLE001
+                log.debug("sensor skipped on %s: %s", hw.Name, e)
+        try:
+            subs = list(hw.SubHardware)
+        except Exception as e:  # noqa: BLE001
+            log.debug("subhardware list failed for %s: %s", hw.Name, e)
+            subs = []
+        for sub in subs:
+            try:
+                self._walk(sub, counters, cat)
+            except Exception as e:  # noqa: BLE001
+                log.debug("subhardware walk failed for %s: %s", hw.Name, e)
 
     def _build(self):
         counters = defaultdict(int)
@@ -200,7 +219,10 @@ class HardwareProvider(Provider):
         self._last_read = time.monotonic()
         out = {}
         for i in wanted:
-            v = self._by_id[i].Value
+            try:
+                v = self._by_id[i].Value
+            except Exception:  # noqa: BLE001
+                continue
             if v is not None:
                 v = float(v)
                 if v == v:  # skip NaN

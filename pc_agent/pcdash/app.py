@@ -38,6 +38,86 @@ log = logging.getLogger(__name__)
 OVERVIEW_IDS = ["cpu.load", "ram.load", "ram.used", "audio.volume"]
 NIIF_NOSOUND = 0x10
 
+_CPU_TEMP_PRIMARY_RE = re.compile(r"package|tctl", re.I)
+_CPU_TEMP_SECONDARY_RE = re.compile(r"tdie|average", re.I)
+_DISCRETE_GPU_RE = re.compile(r"nvidia|geforce|quadro|rtx|gtx|radeon\s+rx|\barc\b", re.I)
+_IGPU_RE = re.compile(r"uhd|iris|vega|radeon\(tm\)\s+graphics", re.I)
+_GPU_SKIP_LOAD_RE = re.compile(r"fan|control|memory", re.I)
+_GPU_SKIP_TEMP_RE = re.compile(r"hot\s*spot|memory", re.I)
+
+
+def pick_overview_sensors(cat):
+    """Selects primary CPU temp, primary GPU load/temp/VRAM, and optional secondary iGPU load
+    for any vendor (NVIDIA, AMD Ryzen/Radeon, Intel)."""
+    cpu_temps = [s for s in cat if s.cat == "CPU" and s.unit == "°C"]
+    cpu_temp = (
+        next((s.id for s in cpu_temps if _CPU_TEMP_PRIMARY_RE.search(str(s.name))), None)
+        or next((s.id for s in cpu_temps if _CPU_TEMP_SECONDARY_RE.search(str(s.name))), None)
+        or (cpu_temps[0].id if cpu_temps else None)
+    )
+
+    gpu_by_group = {}
+    group_order = []
+    for s in cat:
+        if s.cat == "GPU":
+            g = str(s.group or "")
+            if g not in gpu_by_group:
+                gpu_by_group[g] = []
+                group_order.append(g)
+            gpu_by_group[g].append(s)
+
+    def _gpu_score(g, idx):
+        items = gpu_by_group[g]
+        is_igpu = bool(_IGPU_RE.search(g))
+        score = 0
+        if _DISCRETE_GPU_RE.search(g):
+            score += 4
+        if any(s.name == "GPU Memory Used" for s in items):
+            score += 2
+        if any(s.unit == "W" for s in items) and not is_igpu:
+            score += 1
+        if is_igpu and score == 0:
+            score -= 1
+        return (score, -idx)
+
+    ranked = sorted(enumerate(group_order), key=lambda p: _gpu_score(p[1], p[0]), reverse=True)
+    primary = gpu_by_group[ranked[0][1]] if ranked else []
+    secondary = gpu_by_group[ranked[1][1]] if len(ranked) > 1 else []
+
+    gpu_load = (
+        next((s.id for s in primary if s.unit == "%" and s.name == "GPU Core"), None)
+        or next((s.id for s in primary if s.unit == "%" and s.name == "D3D 3D"), None)
+        or next((s.id for s in primary if s.unit == "%" and not _GPU_SKIP_LOAD_RE.search(str(s.name))), None)
+    )
+    gpu_temp = (
+        next((s.id for s in primary if s.unit == "°C" and s.name == "GPU Core"), None)
+        or next((s.id for s in primary if s.unit == "°C" and not _GPU_SKIP_TEMP_RE.search(str(s.name))), None)
+        or next((s.id for s in primary if s.unit == "°C"), None)
+    )
+    vram = (
+        next((s.id for s in primary if s.name == "GPU Memory Used"), None)
+        or next((s.id for s in primary if "Dedicated Memory Used" in str(s.name)), None)
+        or next((s.id for s in primary if s.unit in ("MB", "B") and "memory" in str(s.name).lower() and "used" in str(s.name).lower()), None)
+    )
+    igpu_load = (
+        (
+            next((s.id for s in secondary if s.unit == "%" and s.name == "D3D 3D"), None)
+            or next((s.id for s in secondary if s.unit == "%" and s.name == "GPU Core"), None)
+            or next((s.id for s in secondary if s.unit == "%"), None)
+        )
+        if secondary
+        else None
+    )
+
+    pick = {
+        "gpu_load": gpu_load,
+        "gpu_temp": gpu_temp,
+        "vram": vram,
+        "cpu_temp": cpu_temp,
+        "igpu_load": igpu_load,
+    }
+    return {k: v for k, v in pick.items() if v}
+
 
 def resource(*parts):
     if hasattr(sys, "_MEIPASS"):
@@ -517,7 +597,7 @@ class Api:
 
     def _fw_ports(self):
         c = self._app.config
-        ports = list(self._app.agent.server.web_ports) or [c["web_port"]]
+        ports = (list(self._app.agent.server.web_ports) if self._app.agent else []) or [c["web_port"]]
         if c["web_std_ports"] and not c["web_host"].startswith("127."):   # also the ones it would use
             ports += [p for p in ((80, 443) if c["web_https"] else (80,)) if p not in ports]
         return ports
@@ -1019,6 +1099,11 @@ class Api:
         return True
 
     # ---------------------------------------------------------------- installer
+    def validate_drivers(self):
+        checks = installer.validate_drivers()
+        self._app.pawnio = checks["pawnio"]
+        return dict(checks, admin=winutil.is_admin())
+
     def do_install(self, opts):
         try:
             installer.install(desktop=bool(opts.get("desktop", True)))
@@ -1029,7 +1114,24 @@ class Api:
             if opts.get("pawnio") and not winutil.pawnio_installed():
                 ok, msg = bundled.install_pawnio()
                 note = "" if ok else msg
-            return {"ok": True, "path": installer.INSTALLED_EXE, "note": note}
+            if c["web_enabled"] and winutil.is_admin():
+                from . import firewall
+                try:
+                    fw_ports = self._fw_ports()
+                    if firewall.status(fw_ports)["state"] == "missing":
+                        firewall.set_rule(fw_ports, True)
+                except Exception as e:  # noqa: BLE001
+                    log.debug("Firewall auto-rule skipped: %s", e)
+            checks = installer.validate_drivers()
+            self._app.pawnio = checks["pawnio"]
+            all_ready = bool(checks["exe"] and checks["pawnio"] and checks["presentmon"] and not note)
+            return {
+                "ok": True,
+                "path": installer.INSTALLED_EXE,
+                "note": note,
+                "checks": checks,
+                "all_ready": all_ready,
+            }
         except Exception as e:  # noqa: BLE001
             log.exception("Installation failed")
             return {"ok": False, "msg": str(e)}
@@ -1118,21 +1220,26 @@ class DesktopApp:
             log.exception("Failed to start agent")
             return
         cat = self.agent.collector.catalog
-        nv = [s for s in cat if s.cat == "GPU" and "nvidia" in s.group.lower()]
-        ig = [s for s in cat if s.cat == "GPU" and "nvidia" not in s.group.lower()]
-        pick = {
-            "gpu_load": next((s.id for s in nv if s.unit == "%" and s.name == "GPU Core"), None),
-            "gpu_temp": next((s.id for s in nv if s.unit == "°C" and s.name == "GPU Core"), None),
-            "vram": next((s.id for s in nv if s.name == "GPU Memory Used"), None),
-            "cpu_temp": next((s.id for s in cat if s.cat == "CPU" and s.unit == "°C" and "Package" in s.name), None),
-            "igpu_load": next((s.id for s in ig if s.name == "D3D 3D"), None),
-        }
-        self.gpu_ids = {k: v for k, v in pick.items() if v}
+        self.gpu_ids = pick_overview_sensors(cat)
         self.view_ids = OVERVIEW_IDS + list(self.gpu_ids.values())
+        self.pawnio = winutil.pawnio_installed()
+        if not self.pawnio and not os.environ.get("PCDASH_DEMO"):
+            no_lhm = t("m.no_lhm")
+            no_paw = t("m.no_pawnio")
+            if no_lhm not in self.agent.collector.notes and no_paw not in self.agent.collector.notes:
+                self.agent.collector.notes.append(no_paw)
         log.info("%d sensors available", len(cat))
         for n in self.agent.collector.notes:
             log.warning(n)
         self.agent.start()
+        if self._post_install and self.config["web_enabled"] and winutil.is_admin():
+            from . import firewall
+            try:
+                fw_ports = self.api._fw_ports()
+                if firewall.status(fw_ports)["state"] == "missing":
+                    firewall.set_rule(fw_ports, True)
+            except Exception as e:  # noqa: BLE001
+                log.debug("Firewall auto-rule skipped: %s", e)
         if self._post_install and self.config["autostart"]:
             ok, msg = winutil.set_autostart(True, self.config["run_as_admin"])
             if not ok:

@@ -5,6 +5,7 @@ import re
 import subprocess
 import threading
 import time
+from collections import namedtuple
 from ctypes import wintypes
 
 import psutil
@@ -15,6 +16,43 @@ from .base import Provider, Sensor
 log = logging.getLogger(__name__)
 
 CREATE_NO_WINDOW = 0x08000000
+_SwapInfo = namedtuple("_SwapInfo", ("total", "used", "percent"))
+
+
+class _MEMORYSTATUSEX(ctypes.Structure):
+    _fields_ = [
+        ("dwLength", wintypes.DWORD),
+        ("dwMemoryLoad", wintypes.DWORD),
+        ("ullTotalPhys", ctypes.c_uint64),
+        ("ullAvailPhys", ctypes.c_uint64),
+        ("ullTotalPageFile", ctypes.c_uint64),
+        ("ullAvailPageFile", ctypes.c_uint64),
+        ("ullTotalVirtual", ctypes.c_uint64),
+        ("ullAvailVirtual", ctypes.c_uint64),
+        ("ullAvailExtendedVirtual", ctypes.c_uint64),
+    ]
+
+
+def _swap_memory():
+    """Returns swap usage via psutil, falling back to GlobalMemoryStatusEx when PDH counters are disabled."""
+    try:
+        return psutil.swap_memory()
+    except (RuntimeError, OSError) as e:
+        log.debug("psutil.swap_memory failed (%s); falling back to GlobalMemoryStatusEx", e)
+    try:
+        ms = _MEMORYSTATUSEX()
+        ms.dwLength = ctypes.sizeof(_MEMORYSTATUSEX)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms)):
+            return None
+        total = max(0, int(ms.ullTotalPageFile) - int(ms.ullTotalPhys))
+        commit_used = max(0, int(ms.ullTotalPageFile) - int(ms.ullAvailPageFile))
+        phys_used = max(0, int(ms.ullTotalPhys) - int(ms.ullAvailPhys))
+        used = min(total, max(0, commit_used - phys_used))
+        percent = round(used * 100.0 / total, 1) if total > 0 else 0.0
+        return _SwapInfo(total=total, used=used, percent=percent)
+    except (AttributeError, OSError) as e:
+        log.debug("GlobalMemoryStatusEx failed: %s", e)
+        return None
 
 WIFI_RE = re.compile(r"wi-?fi|wlan|wireless", re.I)
 LAN_RE = re.compile(r"ethernet|\blan\b", re.I)
@@ -222,9 +260,17 @@ class SystemProvider(Provider):
 
     # ---------- catalog ----------
     def _build(self):
+        freq_max = None
+        try:
+            freq = psutil.cpu_freq()
+            if freq:
+                freq_max = freq.max or None
+        except Exception as e:  # noqa: BLE001
+            log.debug("cpu_freq unavailable: %s", e)
+
         s = [
             Sensor("cpu.load", "CPU Total", "%", "CPU", "CPU", 0, 100),
-            Sensor("cpu.freq", "s.cpu_freq", "MHz", "CPU", "CPU", 0, (psutil.cpu_freq().max or None) if psutil.cpu_freq() else None),
+            Sensor("cpu.freq", "s.cpu_freq", "MHz", "CPU", "CPU", 0, freq_max),
             Sensor("cpu.ctx", "s.ctx", "/s", "CPU", "CPU", 0),
             Sensor("cpu.irq", "s.irq", "/s", "CPU", "CPU", 0),
             Sensor("cpu.syscalls", "s.syscalls", "/s", "CPU", "CPU", 0),
@@ -232,80 +278,104 @@ class SystemProvider(Provider):
         for i in range(self._ncpu):
             s.append(Sensor(f"cpu.core{i}.load", f"Thread #{i}", "%", "CPU", "CPU (threads)", 0, 100))
 
-        vm, sw = psutil.virtual_memory(), psutil.swap_memory()
-        s += [
-            Sensor("ram.load", "s.ram_load", "%", "RAM", "RAM", 0, 100),
-            Sensor("ram.used", "s.ram_used", "B", "RAM", "RAM", 0, vm.total),
-            Sensor("ram.avail", "s.ram_avail", "B", "RAM", "RAM", 0, vm.total),
-            Sensor("swap.load", "s.swap_load", "%", "RAM", "RAM", 0, 100),
-            Sensor("swap.used", "s.swap_used", "B", "RAM", "RAM", 0, sw.total or None),
-        ]
-
-        models = _physical_disk_models()
-        for key in sorted(psutil.disk_io_counters(perdisk=True) or {}):
-            m = re.search(r"(\d+)$", key)
-            idx = int(m.group(1)) if m else None
-            slug = f"pd{idx}" if idx is not None else _slug(key)
-            self._disks[slug] = key
-            label = models.get(idx, key)
+        try:
+            vm = psutil.virtual_memory()
             s += [
-                Sensor(f"disk.{slug}.read", "s.read", "B/s", "Disk", label, 0),
-                Sensor(f"disk.{slug}.write", "s.write", "B/s", "Disk", label, 0),
-                Sensor(f"disk.{slug}.busy", "s.busy", "%", "Disk", label, 0, 100),
+                Sensor("ram.load", "s.ram_load", "%", "RAM", "RAM", 0, 100),
+                Sensor("ram.used", "s.ram_used", "B", "RAM", "RAM", 0, vm.total),
+                Sensor("ram.avail", "s.ram_avail", "B", "RAM", "RAM", 0, vm.total),
             ]
-            if self._pdh and idx is not None:
-                s += [
-                    Sensor(f"disk.{slug}.rlat", "s.rlat", "ms", "Disk", label, 0),
-                    Sensor(f"disk.{slug}.wlat", "s.wlat", "ms", "Disk", label, 0),
-                    Sensor(f"disk.{slug}.queue", "s.queue", "", "Disk", label, 0),
-                ]
-        self._vol_key = _partitions_key()
-        vols, self._volumes = _volume_sensors()
-        s += vols
+        except Exception as e:  # noqa: BLE001
+            log.info("RAM sensors unavailable: %s", e)
 
-        stats = psutil.net_if_stats()
-        for nic in psutil.net_io_counters(pernic=True):
-            if SKIP_NIC_RE.search(nic):
-                continue
-            is_wifi = bool(WIFI_RE.search(nic))
-            is_lan = bool(LAN_RE.search(nic))
-            st = stats.get(nic)
-            if not (is_wifi or is_lan or (st and st.isup)):
-                continue
-            slug = _slug(nic)
-            self._nics[slug] = nic
-            kind = "Wi-Fi" if is_wifi else ("LAN" if is_lan else None)
-            if kind is None:
-                label = lambda lg, nic=nic: f"{nic} ({t('s.k_net', lg)})"
-            else:
-                label = f"{nic} ({kind})" if kind.lower() not in nic.lower() else nic
+        sw = _swap_memory()
+        if sw is not None:
             s += [
-                Sensor(f"net.{slug}.down", "Download", "B/s", "Network", label, 0),
-                Sensor(f"net.{slug}.up", "Upload", "B/s", "Network", label, 0),
-                Sensor(f"net.{slug}.link", "s.link", "Mbps", "Network", label, 0),
-                Sensor(f"net.{slug}.rx_total", "s.rx_total", "B", "Network", label, 0),
-                Sensor(f"net.{slug}.tx_total", "s.tx_total", "B", "Network", label, 0),
+                Sensor("swap.load", "s.swap_load", "%", "RAM", "RAM", 0, 100),
+                Sensor("swap.used", "s.swap_used", "B", "RAM", "RAM", 0, sw.total or None),
             ]
-            if is_wifi:
-                self._wifi_nics.add(slug)
+
+        try:
+            models = _physical_disk_models()
+            disk_io = psutil.disk_io_counters(perdisk=True) or {}
+            for key in sorted(disk_io):
+                m = re.search(r"(\d+)$", key)
+                idx = int(m.group(1)) if m else None
+                slug = f"pd{idx}" if idx is not None else _slug(key)
+                self._disks[slug] = key
+                label = models.get(idx, key)
                 s += [
-                    Sensor(f"net.{slug}.signal", "s.signal", "%", "Network", label, 0, 100),
-                    Sensor(f"net.{slug}.rxrate", "s.rxrate", "Mbps", "Network", label, 0),
-                    Sensor(f"net.{slug}.txrate", "s.txrate", "Mbps", "Network", label, 0),
-                    Sensor(f"net.{slug}.rssi", "s.rssi", "dBm", "Network", label, -100, 0),
-                    Sensor(f"net.{slug}.channel", "s.wchannel", "", "Network", label, 0),
+                    Sensor(f"disk.{slug}.read", "s.read", "B/s", "Disk", label, 0),
+                    Sensor(f"disk.{slug}.write", "s.write", "B/s", "Disk", label, 0),
+                    Sensor(f"disk.{slug}.busy", "s.busy", "%", "Disk", label, 0, 100),
                 ]
+                if self._pdh and idx is not None:
+                    s += [
+                        Sensor(f"disk.{slug}.rlat", "s.rlat", "ms", "Disk", label, 0),
+                        Sensor(f"disk.{slug}.wlat", "s.wlat", "ms", "Disk", label, 0),
+                        Sensor(f"disk.{slug}.queue", "s.queue", "", "Disk", label, 0),
+                    ]
+        except Exception as e:  # noqa: BLE001
+            log.info("Disk IO sensors unavailable: %s", e)
+
+        try:
+            self._vol_key = _partitions_key()
+            vols, self._volumes = _volume_sensors()
+            s += vols
+        except Exception as e:  # noqa: BLE001
+            log.info("Volume sensors unavailable: %s", e)
+            self._vol_key = ()
+
+        try:
+            stats = psutil.net_if_stats()
+            net_io = psutil.net_io_counters(pernic=True) or {}
+            for nic in net_io:
+                if SKIP_NIC_RE.search(nic):
+                    continue
+                is_wifi = bool(WIFI_RE.search(nic))
+                is_lan = bool(LAN_RE.search(nic))
+                st = stats.get(nic)
+                if not (is_wifi or is_lan or (st and st.isup)):
+                    continue
+                slug = _slug(nic)
+                self._nics[slug] = nic
+                kind = "Wi-Fi" if is_wifi else ("LAN" if is_lan else None)
+                if kind is None:
+                    label = lambda lg, nic=nic: f"{nic} ({t('s.k_net', lg)})"
+                else:
+                    label = f"{nic} ({kind})" if kind.lower() not in nic.lower() else nic
+                s += [
+                    Sensor(f"net.{slug}.down", "Download", "B/s", "Network", label, 0),
+                    Sensor(f"net.{slug}.up", "Upload", "B/s", "Network", label, 0),
+                    Sensor(f"net.{slug}.link", "s.link", "Mbps", "Network", label, 0),
+                    Sensor(f"net.{slug}.rx_total", "s.rx_total", "B", "Network", label, 0),
+                    Sensor(f"net.{slug}.tx_total", "s.tx_total", "B", "Network", label, 0),
+                ]
+                if is_wifi:
+                    self._wifi_nics.add(slug)
+                    s += [
+                        Sensor(f"net.{slug}.signal", "s.signal", "%", "Network", label, 0, 100),
+                        Sensor(f"net.{slug}.rxrate", "s.rxrate", "Mbps", "Network", label, 0),
+                        Sensor(f"net.{slug}.txrate", "s.txrate", "Mbps", "Network", label, 0),
+                        Sensor(f"net.{slug}.rssi", "s.rssi", "dBm", "Network", label, -100, 0),
+                        Sensor(f"net.{slug}.channel", "s.wchannel", "", "Network", label, 0),
+                    ]
+        except Exception as e:  # noqa: BLE001
+            log.info("Network sensors unavailable: %s", e)
 
         s += [
             Sensor("sys.uptime", "s.uptime", "s", "System", "g.system", 0),
             Sensor("sys.procs", "s.procs", "", "System", "g.system", 0),
         ]
-        if psutil.sensors_battery() is not None:
-            s += [
-                Sensor("bat.level", "s.g_battery", "%", "System", "s.g_battery", 0, 100),
-                Sensor("bat.plugged", "s.plugged", "bool", "System", "s.g_battery", 0, 1),
-                Sensor("bat.time", "s.bat_time", "s", "System", "s.g_battery", 0),
-            ]
+        try:
+            if psutil.sensors_battery() is not None:
+                s += [
+                    Sensor("bat.level", "s.g_battery", "%", "System", "s.g_battery", 0, 100),
+                    Sensor("bat.plugged", "s.plugged", "bool", "System", "s.g_battery", 0, 1),
+                    Sensor("bat.time", "s.bat_time", "s", "System", "s.g_battery", 0),
+                ]
+        except Exception as e:  # noqa: BLE001
+            log.debug("Battery sensor unavailable: %s", e)
         return s
 
     def sensors(self):
@@ -340,49 +410,68 @@ class SystemProvider(Provider):
         out = {}
 
         if "cpu" in prefixes:
-            per = psutil.cpu_percent(percpu=True)
-            if "cpu.load" in ids:
-                out["cpu.load"] = sum(per) / len(per)
-            for i, v in enumerate(per):
-                k = f"cpu.core{i}.load"
-                if k in ids:
-                    out[k] = v
+            try:
+                per = psutil.cpu_percent(percpu=True)
+                if "cpu.load" in ids and per:
+                    out["cpu.load"] = sum(per) / len(per)
+                for i, v in enumerate(per):
+                    k = f"cpu.core{i}.load"
+                    if k in ids:
+                        out[k] = v
+            except Exception as e:  # noqa: BLE001
+                log.debug("cpu_percent failed: %s", e)
             if "cpu.freq" in ids:
-                f = psutil.cpu_freq()
-                if f:
-                    out["cpu.freq"] = f.current
+                try:
+                    f = psutil.cpu_freq()
+                    if f:
+                        out["cpu.freq"] = f.current
+                except Exception as e:  # noqa: BLE001
+                    log.debug("cpu_freq failed: %s", e)
             if {"cpu.ctx", "cpu.irq", "cpu.syscalls"} & ids:
-                st = psutil.cpu_stats()
-                for key, v in (("ctx", st.ctx_switches), ("irq", st.interrupts), ("syscalls", st.syscalls)):
-                    r = self._rate(f"c{key}", v, now)
-                    if r is not None:
-                        out[f"cpu.{key}"] = r
+                try:
+                    st = psutil.cpu_stats()
+                    for key, v in (("ctx", st.ctx_switches), ("irq", st.interrupts), ("syscalls", st.syscalls)):
+                        r = self._rate(f"c{key}", v, now)
+                        if r is not None:
+                            out[f"cpu.{key}"] = r
+                except Exception as e:  # noqa: BLE001
+                    log.debug("cpu_stats failed: %s", e)
 
         if "ram" in prefixes:
-            vm = psutil.virtual_memory()
-            out.update({"ram.load": vm.percent, "ram.used": vm.total - vm.available, "ram.avail": vm.available})
+            try:
+                vm = psutil.virtual_memory()
+                out.update({"ram.load": vm.percent, "ram.used": vm.total - vm.available, "ram.avail": vm.available})
+            except Exception as e:  # noqa: BLE001
+                log.debug("virtual_memory failed: %s", e)
         if "swap" in prefixes:
-            sw = psutil.swap_memory()
-            out.update({"swap.load": sw.percent, "swap.used": sw.used})
+            sw = _swap_memory()
+            if sw is not None:
+                out.update({"swap.load": sw.percent, "swap.used": sw.used})
 
         if "disk" in prefixes:
-            io = psutil.disk_io_counters(perdisk=True) or {}
-            for slug, key in self._disks.items():
-                c = io.get(key)
-                if c is None or not any(i.startswith(f"disk.{slug}.") for i in ids):
-                    continue
-                r = self._rate(f"d{slug}r", c.read_bytes, now)
-                w = self._rate(f"d{slug}w", c.write_bytes, now)
-                # read_time/write_time are in ms -> busy fraction of wall time
-                b = self._rate(f"d{slug}b", c.read_time + c.write_time, now)
-                if r is not None:
-                    out[f"disk.{slug}.read"] = r
-                    out[f"disk.{slug}.write"] = w
-                    out[f"disk.{slug}.busy"] = min(100.0, b / 10.0)
+            try:
+                io = psutil.disk_io_counters(perdisk=True) or {}
+                for slug, key in self._disks.items():
+                    c = io.get(key)
+                    if c is None or not any(i.startswith(f"disk.{slug}.") for i in ids):
+                        continue
+                    r = self._rate(f"d{slug}r", c.read_bytes, now)
+                    w = self._rate(f"d{slug}w", c.write_bytes, now)
+                    # read_time/write_time are in ms -> busy fraction of wall time
+                    b = self._rate(f"d{slug}b", c.read_time + c.write_time, now)
+                    if r is not None:
+                        out[f"disk.{slug}.read"] = r
+                        out[f"disk.{slug}.write"] = w
+                        out[f"disk.{slug}.busy"] = min(100.0, b / 10.0)
+            except Exception as e:  # noqa: BLE001
+                log.debug("disk_io_counters failed: %s", e)
             if self._pdh and any(i.endswith((".rlat", ".wlat", ".queue")) for i in ids):
-                for idx, vals in self._pdh.read().items():
-                    for key, v in vals.items():
-                        out[f"disk.pd{idx}.{key}"] = v
+                try:
+                    for idx, vals in self._pdh.read().items():
+                        for key, v in vals.items():
+                            out[f"disk.pd{idx}.{key}"] = v
+                except Exception as e:  # noqa: BLE001
+                    log.debug("pdh disk read failed: %s", e)
 
         if "vol" in prefixes:
             for slug, mp in self._volumes.items():
@@ -397,46 +486,58 @@ class SystemProvider(Provider):
                         pass  # a USB stick pulled out: refresh() drops it a few seconds later
 
         if "net" in prefixes:
-            io = psutil.net_io_counters(pernic=True)
-            if now - self._stats_t > 5.0:  # net_if_stats is slow (~25 ms)
-                self._stats, self._stats_t = psutil.net_if_stats(), now
-            stats = self._stats
-            for slug, nic in self._nics.items():
-                if not any(i.startswith(f"net.{slug}.") for i in ids):
-                    continue
-                c = io.get(nic)
-                if c is not None:
-                    d = self._rate(f"n{slug}d", c.bytes_recv, now)
-                    u = self._rate(f"n{slug}u", c.bytes_sent, now)
-                    if d is not None:
-                        out[f"net.{slug}.down"] = d
-                        out[f"net.{slug}.up"] = u
-                    out[f"net.{slug}.rx_total"] = c.bytes_recv
-                    out[f"net.{slug}.tx_total"] = c.bytes_sent
-                st = stats.get(nic)
-                if st is not None:
-                    out[f"net.{slug}.link"] = st.speed if st.isup else 0
-                if slug in self._wifi_nics and any(f"net.{slug}.{k}" in ids for k in ("signal", "rxrate", "txrate", "rssi", "channel")):
-                    if self._wifi is None:
-                        self._wifi = WifiSignal()
-                    for k, v in (("signal", self._wifi.signal), ("rxrate", self._wifi.rx_rate),
-                                 ("txrate", self._wifi.tx_rate), ("rssi", self._wifi.rssi),
-                                 ("channel", self._wifi.channel)):
-                        if v is not None:
-                            out[f"net.{slug}.{k}"] = v
+            try:
+                io = psutil.net_io_counters(pernic=True) or {}
+                if now - self._stats_t > 5.0:  # net_if_stats is slow (~25 ms)
+                    self._stats, self._stats_t = psutil.net_if_stats(), now
+                stats = self._stats
+                for slug, nic in self._nics.items():
+                    if not any(i.startswith(f"net.{slug}.") for i in ids):
+                        continue
+                    c = io.get(nic)
+                    if c is not None:
+                        d = self._rate(f"n{slug}d", c.bytes_recv, now)
+                        u = self._rate(f"n{slug}u", c.bytes_sent, now)
+                        if d is not None:
+                            out[f"net.{slug}.down"] = d
+                            out[f"net.{slug}.up"] = u
+                        out[f"net.{slug}.rx_total"] = c.bytes_recv
+                        out[f"net.{slug}.tx_total"] = c.bytes_sent
+                    st = stats.get(nic)
+                    if st is not None:
+                        out[f"net.{slug}.link"] = st.speed if st.isup else 0
+                    if slug in self._wifi_nics and any(f"net.{slug}.{k}" in ids for k in ("signal", "rxrate", "txrate", "rssi", "channel")):
+                        if self._wifi is None:
+                            self._wifi = WifiSignal()
+                        for k, v in (("signal", self._wifi.signal), ("rxrate", self._wifi.rx_rate),
+                                     ("txrate", self._wifi.tx_rate), ("rssi", self._wifi.rssi),
+                                     ("channel", self._wifi.channel)):
+                            if v is not None:
+                                out[f"net.{slug}.{k}"] = v
+            except Exception as e:  # noqa: BLE001
+                log.debug("net counters failed: %s", e)
 
         if "sys" in prefixes:
-            out["sys.uptime"] = time.time() - psutil.boot_time()
+            try:
+                out["sys.uptime"] = time.time() - psutil.boot_time()
+            except Exception as e:  # noqa: BLE001
+                log.debug("boot_time failed: %s", e)
             if "sys.procs" in ids:
-                out["sys.procs"] = len(psutil.pids())
+                try:
+                    out["sys.procs"] = len(psutil.pids())
+                except Exception as e:  # noqa: BLE001
+                    log.debug("pids failed: %s", e)
 
         if "bat" in prefixes:
-            b = psutil.sensors_battery()
-            if b is not None:
-                out["bat.level"] = b.percent
-                out["bat.plugged"] = 1.0 if b.power_plugged else 0.0
-                if isinstance(b.secsleft, int) and b.secsleft >= 0:  # unknown/charging: no value
-                    out["bat.time"] = float(b.secsleft)
+            try:
+                b = psutil.sensors_battery()
+                if b is not None:
+                    out["bat.level"] = b.percent
+                    out["bat.plugged"] = 1.0 if b.power_plugged else 0.0
+                    if isinstance(b.secsleft, int) and b.secsleft >= 0:  # unknown/charging: no value
+                        out["bat.time"] = float(b.secsleft)
+            except Exception as e:  # noqa: BLE001
+                log.debug("sensors_battery failed: %s", e)
 
         return {k: v for k, v in out.items() if k in ids}
 

@@ -75,11 +75,33 @@ def remove_legacy():
     migrate_config_dir(final=True)
 
 
+def presentmon_installed(install_dir=None):
+    target = os.path.join(install_dir or INSTALL_DIR, "PresentMon.exe")
+    if os.path.isfile(target):
+        return True
+    if install_dir is None:
+        from . import bundled
+        return bundled.path("PresentMon.exe") is not None
+    return False
+
+
+def validate_drivers(install_dir=None):
+    """Checks installed executable and required drivers/tools (PawnIO, PresentMon)."""
+    from . import winutil
+    d = install_dir or INSTALL_DIR
+    return {
+        "exe": os.path.isfile(os.path.join(d, EXE_NAME)),
+        "pawnio": winutil.pawnio_installed(),
+        "presentmon": os.path.isfile(os.path.join(d, "PresentMon.exe")),
+    }
+
+
 def info():
     from . import winutil
     start, desktop = _shortcut_paths()
     return {
         "pawnio": winutil.pawnio_installed(),
+        "presentmon": presentmon_installed(),
         "frozen": frozen(),
         "running_installed": running_installed(),
         "installed_version": installed_version(),

@@ -5,7 +5,7 @@ import threading
 
 APP_NAME = "SideDeckHub"
 LEGACY_NAME = "PCDashboard"          # the name before (folders, registry): moved over, then removed
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.1.1"
 PROTOCOL_VERSION = 2
 
 # Custom RFCOMM service UUID. The Android app connects with this same UUID.
@@ -36,7 +36,7 @@ DEFAULTS = {
     "mode_rule_state": {},        # device id -> rule applied now and the mode to go back to (kept across restarts)
     "silent": False,
     "log_enabled": True,          # the window's Log page (and info lines in the log file)
-    "web_enabled": False,         # web client for browsers on the local network (pcdash/webclient)
+    "web_enabled": True,          # web client for browsers on the local network (pcdash/webclient)
     "web_port": 47801,
     "web_https": False,           # HTTPS with this PC's own certificate (needed to install the page as an app)
     # integrations (pcdash/integrations)

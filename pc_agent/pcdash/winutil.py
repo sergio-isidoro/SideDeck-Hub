@@ -193,15 +193,39 @@ def remove_legacy_autostart():
     _remove_task(LEGACY_TASK)
 
 
+def _resolve_driver_path(image_path):
+    """Resolves a Windows kernel driver ImagePath (e.g. \\SystemRoot\\...) to an absolute filesystem path."""
+    if not image_path:
+        return ""
+    norm = os.path.expandvars(str(image_path).strip().strip('"'))
+    low = norm.lower()
+    sysroot = os.environ.get("SystemRoot", r"C:\Windows")
+    if low.startswith("\\systemroot\\"):
+        return os.path.join(sysroot, norm[12:])
+    if low.startswith("system32\\"):
+        return os.path.join(sysroot, norm)
+    if low.startswith("\\??\\"):
+        return norm[4:]
+    return norm
+
+
 def pawnio_installed():
-    for base in (os.environ.get("ProgramFiles", r"C:\Program Files"),):
-        if os.path.isdir(os.path.join(base, "PawnIO")):
-            return True
+    """Returns True only when the PawnIO kernel driver service is registered, enabled, and its .sys file exists."""
     try:
-        winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Services\PawnIO").Close()
-        return True
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Services\PawnIO") as k:
+            stype = winreg.QueryValueEx(k, "Type")[0]
+            start = winreg.QueryValueEx(k, "Start")[0]
+            try:
+                image_path = winreg.QueryValueEx(k, "ImagePath")[0]
+            except OSError:
+                image_path = ""
     except OSError:
         return False
+    if stype != 1 or start == 4:   # must be SERVICE_KERNEL_DRIVER (1) and not disabled (4)
+        return False
+    if image_path:
+        return os.path.isfile(_resolve_driver_path(image_path))
+    return True
 
 
 def open_bluetooth_settings():

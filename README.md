@@ -1,4 +1,4 @@
-# SideDeck Hub 1.1.0
+# SideDeck Hub 1.1.1
 [![Follow](https://img.shields.io/badge/Follow-%40sergio--isidoro-181717?style=for-the-badge&logo=github)](https://github.com/sergio-isidoro)
 
 Monitor a Windows PC from an Android phone in real time, over **Bluetooth or Wi-Fi**, and control the PC with buttons and macros, like a Stream Deck. Any browser on the same network (PC, tablet or phone) can also open the dashboard: see [Web dashboard](#web-dashboard).
@@ -271,13 +271,13 @@ Windows can restart the Bluetooth radio (sleep, Modern Standby, turning Bluetoot
 
 ### Connecting over Wi-Fi
 
-The app connects through the web dashboard's port. In **Settings › Web browser**, turn on the web dashboard and select **Pair the app over Wi-Fi**: the app scans the QR code, shows the same 6-digit code, and is approved at once. With HTTPS on, it trusts only this PC's certificate (its fingerprint is in the QR code). It tries the PC's IP addresses first (the one on its default route leads) and then its `.local` name, which some phones resolve slowly or not at all; an address that doesn't answer in time is skipped without breaking the one that connects. It falls back to Bluetooth when the Wi-Fi is gone.
+The app connects through the web dashboard's port (enabled by default). In **Settings › Web browser**, select **Pair the app over Wi-Fi**: the app scans the QR code, shows the same 6-digit code, and is approved at once. With HTTPS on, it trusts only this PC's certificate (its fingerprint is in the QR code). It tries the PC's IP addresses first (the one on its default route leads) and then its `.local` name, which some phones resolve slowly or not at all; an address that doesn't answer in time is skipped without breaking the one that connects. It falls back to Bluetooth when the Wi-Fi is gone.
 
 ### Web dashboard
 
 The agent can serve the dashboard to any browser on the local network, so a tablet, a second PC or a phone without the app can show it.
 
-1. In **Settings**, turn on **Turn on the web dashboard**. The port is `47801` by default.
+1. The web dashboard is enabled by default on port `47801` (you can toggle it in **Settings › Web browser**).
 2. Scan the QR code in Settings with the phone or tablet camera, or open `http://sidedeck.local` in a browser on the same network. The IP addresses, such as `http://192.168.1.74:47801/`, are listed too. Click an address to show its QR code.
 3. Approve the browser on the PC, like a phone. The browser keeps its access token, so it connects by itself next time.
 
@@ -371,7 +371,7 @@ curl -X POST http://127.0.0.1:47802/api/notify -H "Authorization: Bearer TOKEN" 
 
 | Request | Body | Result |
 |---|---|---|
-| `GET /api/ping` | | `{"ok": true, "agent": "1.1.0"}` |
+| `GET /api/ping` | | `{"ok": true, "agent": "1.1.1"}` |
 | `POST /api/push` | `{"id", "value", "name", "unit", "group", "min", "max"}`, or `{"values": [...]}` (up to 100) | Sensor `api.<id>`, in the catalog like any other, so any widget can show it |
 | `POST /api/notify` | `{"title", "text", "level"}`, level `info`, `ok`, `warn` or `crit` | A message on every phone and browser |
 | `POST /api/claude/permission` | The input of Claude Code's `PermissionRequest` hook | The hook's answer (used by the script above) |
@@ -447,7 +447,7 @@ Take the README screenshots again (demo mode, an isolated settings folder; needs
 Try demo mode without touching your settings:
 
 ```bash
-set APPDATA=%TEMP%\pcdash-demo && set PCDASH_INSTANCE=_demo && pc_agent\dist\SideDeck_Hub_V1.1.0.exe --demo --no-elevate
+set APPDATA=%TEMP%\pcdash-demo && set PCDASH_INSTANCE=_demo && pc_agent\dist\SideDeck_Hub_V1.1.1.exe --demo --no-elevate
 ```
 
 ## License
