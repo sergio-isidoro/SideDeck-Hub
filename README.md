@@ -9,9 +9,9 @@ Besides the PC's sensors, the dashboards can show what's playing, the weather, y
 
 ## Demo
 
-A quick tour (42 s, 1080p, English): the Android app, designing its dashboard on the PC by dragging real widgets (pages, colour limits, undo), the modes, the web dashboard on a tablet and a phone, the newer widgets (football, month, timer, windows and desktops, recent folders and programs), and the rules, profiles and alerts. Click the preview for the full video.
+A quick tour (24 s, 1080p, English): the Windows PC Agent and Android app side by side, live sensors and FPS, Stream Deck controls and macros, the drag-and-drop dashboard editor (with live widget gallery), automatic rules, profiles and alerts, the web dashboard with instant QR pairing, and Claude Code, Codex and productivity widgets. Click the preview for the full video.
 
-[![SideDeck Hub demo: the Android app, the dashboard editor, modes, the web dashboard and the rules, profiles and alerts](docs/video/demo-preview.gif)](docs/video/sidedeck_hub_demo.mp4)
+[![SideDeck Hub demo: the Windows PC Agent, the Android app, the dashboard editor, Stream Deck controls, the web dashboard and AI/productivity widgets](docs/video/demo-preview.gif)](docs/video/sidedeck_hub_demo.mp4)
 
 **[Watch the full video (MP4, 5 MB)](docs/video/sidedeck_hub_demo.mp4)**
 
