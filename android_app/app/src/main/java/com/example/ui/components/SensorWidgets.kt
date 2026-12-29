@@ -555,15 +555,12 @@ fun HardwareWidgetContent(
     val metrics = remember(widthDp, heightDp) { CardLayoutMetrics.compute(widthDp, heightDp) }
     val compact = metrics.isCompact
 
-    val cpuLoadId = data.catalog.firstOrNull { it.id == "cpu.load" }?.id
-        ?: data.catalog.firstOrNull { it.cat.equals("CPU", true) && it.unit == "%" }?.id
-    val cpuTempId = data.catalog.firstOrNull { it.cat.equals("CPU", true) && it.unit == "°C" }?.id
-    val gpuLoadId = data.catalog.firstOrNull { it.cat.equals("GPU", true) && it.unit == "%" }?.id
-    val gpuTempId = data.catalog.firstOrNull { it.cat.equals("GPU", true) && it.unit == "°C" }?.id
-    val ramLoadId = data.catalog.firstOrNull { it.id == "ram.load" }?.id
-        ?: data.catalog.firstOrNull { it.cat.equals("RAM", true) && it.unit == "%" }?.id
-    val rows = listOf(Triple("CPU", cpuLoadId, cpuTempId), Triple("GPU", gpuLoadId, gpuTempId), Triple("RAM", ramLoadId, null))
-        .filter { it.second != null }
+    val hw = remember(data.catalog) { DefaultModes.resolveHardwareSensors(data.catalog) }
+    val rows = listOf(
+        Triple("CPU", hw.cpuLoad, hw.cpuTemp),
+        Triple("GPU", hw.gpuLoad, hw.gpuTemp),
+        Triple("RAM", hw.ramLoad, null)
+    ).filter { it.second != null }
 
     val rowSp = WebText.row(compact, textScale)
     val nameSp = (if (compact) 12.5f else 13f) * textScale

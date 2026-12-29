@@ -161,6 +161,7 @@ def download_pawnio():
 
 def install_pawnio():
     """Installs the PawnIO driver silently, its setup downloaded from its official site. Returns (ok, message)."""
+    import time
     from . import winutil
     setup, err = download_pawnio()
     if not setup:
@@ -172,8 +173,13 @@ def install_pawnio():
         code = _run_elevated(setup, args)
         if code is None:
             return False, t("m.paw_cancel")
-    if code in (0, 3010) and winutil.pawnio_installed():
-        log.info("PawnIO driver installed")
-        return True, t("m.paw_ok")
+    if code in (0, 3010):
+        for _ in range(8):
+            if winutil.pawnio_installed():
+                log.info("PawnIO driver installed (exit code %s)", code)
+                return True, t("m.paw_ok")
+            time.sleep(0.25)
+        log.warning("PawnIO: installer exited with code %s but driver validation failed", code)
+        return False, t("m.paw_verify_fail")
     log.warning("PawnIO: installer exited with code %s", code)
     return False, t("m.paw_code", code=code)

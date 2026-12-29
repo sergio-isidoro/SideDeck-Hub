@@ -37,6 +37,7 @@ set "FORCE_PIP=0"
 set "SKIP_PIP=0"
 set "CLI_MODE=0"
 set "ELEVATED_RETRY=0"
+set "SKIP_ADMIN=0"
 
 if not "%~1"=="" (
     call :parse_args %*
@@ -54,7 +55,7 @@ if %ERRORLEVEL% equ 0 (
     if !ERRORLEVEL! equ 0 set "IS_ADMIN=1"
 )
 
-if "%IS_ADMIN%"=="0" (
+if "%SKIP_ADMIN%"=="0" if "%IS_ADMIN%"=="0" (
     if "%ELEVATED_RETRY%"=="1" (
         echo. 1>&2
         echo ERROR: Administrator privileges are required to run %APP_BASE_NAME%. 1>&2
@@ -217,6 +218,9 @@ if /i "%~1"=="--elevated" (
 ) else if /i "%~1"=="--skip-pip" (
     set "SKIP_PIP=1"
     set "CLI_MODE=1"
+) else if /i "%~1"=="--no-admin" (
+    set "SKIP_ADMIN=1"
+    set "CLI_MODE=1"
 ) else if /i "%~1"=="--help" (
     set "CLI_MODE=1"
     call :usage
@@ -239,13 +243,14 @@ shift
 goto parse_args
 
 :usage
-echo Usage: %APP_BASE_NAME% [clean^|build] [--sync-deps] [--skip-pip] [--help]
+echo Usage: %APP_BASE_NAME% [clean^|build] [--sync-deps] [--skip-pip] [--no-admin] [--help]
 echo.
 echo   (no args)    Prompts whether to clean and rebuild, then builds the EXE + .sha256.
 echo   clean        Removes pc_agent\build, .spec and previous dist EXEs before building.
 echo   build        Incremental rebuild without prompting.
 echo   --sync-deps  Forces pip install of pc_agent\requirements.txt and pyinstaller.
 echo   --skip-pip   Skips dependency check and pip install.
+echo   --no-admin   Skips UAC administrator elevation prompt.
 exit /b 0
 
 :create_venv

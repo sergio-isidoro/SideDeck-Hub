@@ -111,7 +111,10 @@ class Collector:
             self.providers.append(DemoProvider())
             self.notes.append("Demo")
             return
-        self.providers.append(SystemProvider())
+        try:
+            self.providers.append(SystemProvider())
+        except Exception as e:  # noqa: BLE001
+            log.warning("System sensors unavailable: %s", e)
         try:
             from .sensors.audio import AudioProvider
             self.providers.append(AudioProvider())

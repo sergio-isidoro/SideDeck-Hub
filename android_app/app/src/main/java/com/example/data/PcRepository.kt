@@ -1389,13 +1389,15 @@ class PcRepository(private val appContext: Context) {
             }
             when (w.type) {
                 WidgetType.HARDWARE -> {
+                    val hw = DefaultModes.resolveHardwareSensors(catalogList)
                     ids += "cpu.load"
                     ids += "ram.load"
-                    catalogList.filter {
-                        (it.cat.equals("CPU", true) && (it.unit == "%" || it.unit == "°C")) ||
-                            (it.cat.equals("GPU", true) && (it.unit == "%" || it.unit == "°C")) ||
-                            it.id.startsWith("ram.")
-                    }.take(12).forEach { ids += it.id }
+                    ids += "ram.used"
+                    hw.cpuLoad?.let { ids += it }
+                    hw.cpuTemp?.let { ids += it }
+                    hw.gpuLoad?.let { ids += it }
+                    hw.gpuTemp?.let { ids += it }
+                    hw.ramLoad?.let { ids += it }
                 }
                 WidgetType.NETWORK -> {
                     ids += "ping.internet"

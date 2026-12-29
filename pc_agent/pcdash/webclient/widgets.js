@@ -370,24 +370,75 @@ function level(w, v) {
 }
 
 /* ---------------------------------------------------------------- finding sensors (as the app does) */
+function rankGpuGroups(all) {
+  const groups = [];
+  const byGroup = new Map();
+  for (const s of all) {
+    if (s.cat !== 'GPU') continue;
+    const g = s.group || '';
+    if (!byGroup.has(g)) {
+      byGroup.set(g, []);
+      groups.push(g);
+    }
+    byGroup.get(g).push(s);
+  }
+  const scored = groups.map((g, idx) => {
+    const items = byGroup.get(g);
+    const gl = g.toLowerCase();
+    const isIgpuName = /uhd|iris|vega|radeon\(tm\)\s+graphics/.test(gl);
+    let score = 0;
+    if (/nvidia|geforce|quadro|rtx|gtx|radeon\s+rx|\barc\b/.test(gl)) score += 4;
+    if (items.some(s => s.name === 'GPU Memory Used')) score += 2;
+    if (items.some(s => s.unit === 'W') && !isIgpuName) score += 1;
+    if (isIgpuName && score === 0) score -= 1;
+    return { g, items, score, idx };
+  });
+  scored.sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
+  return scored;
+}
+
 function finder(catalog) {
   const all = [...catalog.values()];
-  const nvidia = s => s.cat === 'GPU' && /nvidia/i.test(s.group);
-  const igpu = s => s.cat === 'GPU' && !nvidia(s);
-  const find = p => (all.find(p) || {}).id;
+  const gpus = rankGpuGroups(all);
+  const primary = gpus[0] ? gpus[0].items : [];
+  const secondary = gpus[1] ? gpus[1].items : [];
+  const findIn = (list, p) => (list.find(p) || {}).id;
+  const find = p => findIn(all, p);
+  const pickGpuLoad = list =>
+    findIn(list, s => s.unit === '%' && s.name === 'GPU Core') ||
+    findIn(list, s => s.unit === '%' && s.name === 'D3D 3D') ||
+    findIn(list, s => s.unit === '%' && !/fan|control|memory/i.test(s.name));
+  const pickGpuTemp = list =>
+    findIn(list, s => s.unit === '°C' && s.name === 'GPU Core') ||
+    findIn(list, s => s.unit === '°C' && !/hot\s*spot|memory/i.test(s.name)) ||
+    findIn(list, s => s.unit === '°C');
+  const pickVram = list =>
+    findIn(list, s => s.name === 'GPU Memory Used') ||
+    findIn(list, s => /Dedicated Memory Used/i.test(s.name)) ||
+    findIn(list, s => (s.unit === 'MB' || s.unit === 'B') && /memory.*used/i.test(s.name));
+  const gpuSensors = all.filter(s => s.cat === 'GPU');
   return {
     all,
     cpuLoad: find(s => s.id === 'cpu.load'),
-    cpuTemp: find(s => s.cat === 'CPU' && s.unit === '°C' && /package/i.test(s.name)) || find(s => s.cat === 'CPU' && s.unit === '°C'),
-    cpuPower: find(s => s.cat === 'CPU' && s.unit === 'W' && /package/i.test(s.name)),
+    cpuTemp: find(s => s.cat === 'CPU' && s.unit === '°C' && /package|tctl/i.test(s.name)) ||
+             find(s => s.cat === 'CPU' && s.unit === '°C' && /tdie|average/i.test(s.name)) ||
+             find(s => s.cat === 'CPU' && s.unit === '°C'),
+    cpuPower: find(s => s.cat === 'CPU' && s.unit === 'W' && /package|cores/i.test(s.name)) ||
+              find(s => s.cat === 'CPU' && s.unit === 'W'),
     ram: find(s => s.id === 'ram.load'),
     ramUsed: find(s => s.id === 'ram.used'),
-    gpuLoad: find(s => nvidia(s) && s.unit === '%' && s.name === 'GPU Core') || find(s => igpu(s) && s.name === 'D3D 3D'),
-    gpuTemp: find(s => nvidia(s) && s.unit === '°C' && s.name === 'GPU Core') || find(s => s.cat === 'GPU' && s.unit === '°C'),
-    gpuPower: find(s => nvidia(s) && s.unit === 'W'),
-    vram: find(s => nvidia(s) && s.name === 'GPU Memory Used') || find(s => nvidia(s) && /Dedicated Memory Used/.test(s.name)),
-    igpuLoad: find(s => igpu(s) && s.name === 'D3D 3D'),
-    igpuMem: find(s => igpu(s) && /Shared Memory Used/.test(s.name)),
+    gpuLoad: pickGpuLoad(primary) || pickGpuLoad(gpuSensors),
+    gpuTemp: pickGpuTemp(primary) || pickGpuTemp(gpuSensors),
+    gpuPower: findIn(primary, s => s.unit === 'W') || findIn(gpuSensors, s => s.unit === 'W'),
+    vram: pickVram(primary) || pickVram(gpuSensors),
+    igpuLoad: secondary.length
+      ? (findIn(secondary, s => s.unit === '%' && s.name === 'D3D 3D') ||
+         findIn(secondary, s => s.unit === '%' && s.name === 'GPU Core') ||
+         findIn(secondary, s => s.unit === '%'))
+      : undefined,
+    igpuMem: secondary.length
+      ? findIn(secondary, s => /Shared Memory Used/i.test(s.name))
+      : undefined,
     net: all.filter(s => s.cat === 'Network' && /\.(down|up)$/.test(s.id)).map(s => s.id),
     diskBusy: all.filter(s => /^disk\..*\.busy$/.test(s.id)).map(s => s.id),
     volumes: all.filter(s => /^vol\.[^.]+\.load$/.test(s.id)).map(s => s.id)

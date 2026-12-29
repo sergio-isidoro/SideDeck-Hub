@@ -12,7 +12,76 @@ enum class ModeTemplate {
     AI_CODING
 }
 
+data class HardwareSensorIds(
+    val cpuLoad: String?,
+    val cpuTemp: String?,
+    val gpuLoad: String?,
+    val gpuTemp: String?,
+    val ramLoad: String?
+)
+
 object DefaultModes {
+
+    private val cpuTempPrimaryRegex = Regex("package|tctl", RegexOption.IGNORE_CASE)
+    private val cpuTempSecondaryRegex = Regex("tdie|average", RegexOption.IGNORE_CASE)
+    private val discreteGpuRegex = Regex("nvidia|geforce|quadro|rtx|gtx|radeon\\s+rx|\\barc\\b", RegexOption.IGNORE_CASE)
+    private val integratedGpuRegex = Regex("uhd|iris|vega|radeon\\(tm\\)\\s+graphics", RegexOption.IGNORE_CASE)
+    private val gpuSkipLoadRegex = Regex("fan|control|memory", RegexOption.IGNORE_CASE)
+    private val gpuSkipTempRegex = Regex("hot\\s*spot|memory", RegexOption.IGNORE_CASE)
+
+    fun resolveHardwareSensors(cat: List<SensorCatalogItem>): HardwareSensorIds {
+        val cpuLoad = cat.firstOrNull { it.id == "cpu.load" }?.id
+            ?: cat.firstOrNull { it.cat.equals("CPU", true) && it.unit == "%" && !it.id.startsWith("cpu.core") }?.id
+            ?: cat.firstOrNull { it.cat.equals("CPU", true) && it.unit == "%" }?.id
+
+        val cpuTemps = cat.filter { it.cat.equals("CPU", true) && it.unit == "°C" }
+        val cpuTemp = cpuTemps.firstOrNull { cpuTempPrimaryRegex.containsMatchIn(it.name) }?.id
+            ?: cpuTemps.firstOrNull { cpuTempSecondaryRegex.containsMatchIn(it.name) }?.id
+            ?: cpuTemps.firstOrNull()?.id
+
+        val gpuByGroup = linkedMapOf<String, MutableList<SensorCatalogItem>>()
+        for (s in cat) {
+            if (s.cat.equals("GPU", true)) {
+                gpuByGroup.getOrPut(s.group) { mutableListOf() }.add(s)
+            }
+        }
+        val rankedGroups = gpuByGroup.entries.mapIndexed { idx, (group, items) ->
+            val isIgpuName = integratedGpuRegex.containsMatchIn(group)
+            var score = 0
+            if (discreteGpuRegex.containsMatchIn(group)) score += 4
+            if (items.any { it.name == "GPU Memory Used" }) score += 2
+            if (items.any { it.unit == "W" } && !isIgpuName) score += 1
+            if (isIgpuName && score == 0) score -= 1
+            Triple(score, idx, items)
+        }.sortedWith(compareByDescending<Triple<Int, Int, List<SensorCatalogItem>>> { it.first }.thenBy { it.second })
+
+        val primaryGpu = rankedGroups.firstOrNull()?.third.orEmpty()
+        val allGpu = cat.filter { it.cat.equals("GPU", true) }
+
+        fun pickGpuLoad(items: List<SensorCatalogItem>): String? =
+            items.firstOrNull { it.unit == "%" && it.name == "GPU Core" }?.id
+                ?: items.firstOrNull { it.unit == "%" && it.name == "D3D 3D" }?.id
+                ?: items.firstOrNull { it.unit == "%" && !gpuSkipLoadRegex.containsMatchIn(it.name) }?.id
+
+        fun pickGpuTemp(items: List<SensorCatalogItem>): String? =
+            items.firstOrNull { it.unit == "°C" && it.name == "GPU Core" }?.id
+                ?: items.firstOrNull { it.unit == "°C" && !gpuSkipTempRegex.containsMatchIn(it.name) }?.id
+                ?: items.firstOrNull { it.unit == "°C" }?.id
+
+        val gpuLoad = pickGpuLoad(primaryGpu) ?: pickGpuLoad(allGpu)
+        val gpuTemp = pickGpuTemp(primaryGpu) ?: pickGpuTemp(allGpu)
+
+        val ramLoad = cat.firstOrNull { it.id == "ram.load" }?.id
+            ?: cat.firstOrNull { it.cat.equals("RAM", true) && it.unit == "%" }?.id
+
+        return HardwareSensorIds(
+            cpuLoad = cpuLoad,
+            cpuTemp = cpuTemp,
+            gpuLoad = gpuLoad,
+            gpuTemp = gpuTemp,
+            ramLoad = ramLoad
+        )
+    }
 
     fun buildDefaultModes(
         catalog: List<SensorCatalogItem>,
@@ -49,24 +118,16 @@ object DefaultModes {
     }
 
     private fun findCpuLoad(cat: List<SensorCatalogItem>): String =
-        cat.firstOrNull { it.id == "cpu.load" }?.id
-            ?: cat.firstOrNull { it.cat.equals("CPU", true) && it.unit == "%" }?.id
-            ?: "cpu.load"
+        resolveHardwareSensors(cat).cpuLoad ?: "cpu.load"
 
     private fun findCpuTemp(cat: List<SensorCatalogItem>): String =
-        cat.firstOrNull { it.id.contains("cpu", true) && it.unit == "°C" }?.id
-            ?: cat.firstOrNull { it.cat.equals("CPU", true) && it.unit == "°C" }?.id
-            ?: "cpu0.temperature.0"
+        resolveHardwareSensors(cat).cpuTemp ?: "cpu0.temperature.0"
 
     private fun findGpuLoad(cat: List<SensorCatalogItem>): String =
-        cat.firstOrNull { it.id.contains("gpu", true) && it.id.contains("load", true) && it.unit == "%" }?.id
-            ?: cat.firstOrNull { it.cat.equals("GPU", true) && it.unit == "%" }?.id
-            ?: "gpunvidia0.load.0"
+        resolveHardwareSensors(cat).gpuLoad ?: "gpunvidia0.load.0"
 
     private fun findGpuTemp(cat: List<SensorCatalogItem>): String =
-        cat.firstOrNull { it.id.contains("gpu", true) && it.unit == "°C" }?.id
-            ?: cat.firstOrNull { it.cat.equals("GPU", true) && it.unit == "°C" }?.id
-            ?: "gpunvidia0.temperature.0"
+        resolveHardwareSensors(cat).gpuTemp ?: "gpunvidia0.temperature.0"
 
     private fun findVramSensor(cat: List<SensorCatalogItem>): String? =
         cat.firstOrNull {

@@ -126,7 +126,7 @@ class SessionProvider(Provider):
         ]
         if self._has_power_mode:
             s.append(Sensor("power.mode", "s.pmode", "", "System",
-                            "Energia", 1, 4))
+                            "g.power", 1, 4))
         return s
 
     def read(self, ids):

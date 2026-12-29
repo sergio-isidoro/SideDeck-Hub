@@ -1013,6 +1013,32 @@ two"}]}]""")[0].widgets
         }
     }
 
+    @Test
+    fun resolveHardwareSensors_supportsAmdRyzenAndRadeonOnManyThreadCpu() {
+        val catalog = mutableListOf(
+            SensorCatalogItem(id = "cpu.load", name = "CPU Total", unit = "%", cat = "CPU", group = "CPU")
+        )
+        for (i in 0 until 24) {
+            catalog += SensorCatalogItem(id = "cpu.core$i.load", name = "Thread #$i", unit = "%", cat = "CPU", group = "CPU (threads)")
+        }
+        catalog += SensorCatalogItem(id = "ram.load", name = "RAM", unit = "%", cat = "RAM", group = "RAM")
+        catalog += SensorCatalogItem(id = "amdcpu0.temperature.1", name = "CCD1 (Tdie)", unit = "°C", cat = "CPU", group = "AMD Ryzen 9 7900X")
+        catalog += SensorCatalogItem(id = "amdcpu0.temperature.2", name = "Core (Tctl/Tdie)", unit = "°C", cat = "CPU", group = "AMD Ryzen 9 7900X")
+        catalog += SensorCatalogItem(id = "gpuamd0.load.0", name = "D3D 3D", unit = "%", cat = "GPU", group = "AMD Radeon(TM) Graphics")
+        catalog += SensorCatalogItem(id = "gpuamd1.load.0", name = "GPU Fan", unit = "%", cat = "GPU", group = "AMD Radeon RX 7800 XT")
+        catalog += SensorCatalogItem(id = "gpuamd1.load.1", name = "GPU Core", unit = "%", cat = "GPU", group = "AMD Radeon RX 7800 XT")
+        catalog += SensorCatalogItem(id = "gpuamd1.temperature.0", name = "GPU Hot Spot", unit = "°C", cat = "GPU", group = "AMD Radeon RX 7800 XT")
+        catalog += SensorCatalogItem(id = "gpuamd1.temperature.1", name = "GPU Core", unit = "°C", cat = "GPU", group = "AMD Radeon RX 7800 XT")
+        catalog += SensorCatalogItem(id = "gpuamd1.smalldata.0", name = "GPU Memory Used", unit = "MB", cat = "GPU", group = "AMD Radeon RX 7800 XT")
+
+        val hw = DefaultModes.resolveHardwareSensors(catalog)
+        assertEquals("cpu.load", hw.cpuLoad)
+        assertEquals("amdcpu0.temperature.2", hw.cpuTemp)
+        assertEquals("gpuamd1.load.1", hw.gpuLoad)
+        assertEquals("gpuamd1.temperature.1", hw.gpuTemp)
+        assertEquals("ram.load", hw.ramLoad)
+    }
+
     private class FakeX509Certificate(private val raw: ByteArray) : X509Certificate() {
         private val pubKey: PublicKey = KeyPairGenerator.getInstance("RSA").apply { initialize(512) }.genKeyPair().public
         override fun getEncoded(): ByteArray = raw.clone()
