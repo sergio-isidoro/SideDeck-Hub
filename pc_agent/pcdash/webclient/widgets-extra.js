@@ -610,20 +610,405 @@ function clipSend() {
   if (navigator.clipboard && navigator.clipboard.readText && window.isSecureContext) navigator.clipboard.readText().then(t => { if (t && !ta.value) ta.value = t; }, () => {});
   setTimeout(() => ta.focus(), 50);
 }
+const _CFG_ON = (c, k, def = true) => c && c[k] != null && c[k] !== '' ? c[k] !== '0' && c[k] !== 'false' : def;
+const _EMB = () => typeof window !== 'undefined' && !!window.PCDASH_EMBED;
+const _SAMPLE_MIXER = { master: { vol: 68, muted: false }, sessions: [
+  { name: 'Spotify', vol: 72, muted: false }, { name: 'Discord', vol: 85, muted: false }, { name: 'Chrome', vol: 50, muted: true }] };
+const _SAMPLE_OBS = { connected: true, recording: true, recTime: '00:14:32', streaming: true, streamTime: '01:08:15',
+  scene: 'Gaming', scenes: ['Starting Soon', 'Gaming', 'Just Chatting'], inputs: [{ name: 'Mic/Aux', muted: false }, { name: 'Desktop', muted: false }] };
+const _SAMPLE_HA = { entities: [
+  { id: 'light.office', name: 'Office Light', state: 'on', on: true, unit: '', domain: 'light', brightness: 80 },
+  { id: 'switch.desk', name: 'Desk Lamp', state: 'off', on: false, unit: '', domain: 'switch' },
+  { id: 'sensor.temp', name: 'Office Temp', state: '22.4', on: null, unit: '°C', domain: 'sensor' }] };
+const _SAMPLE_DEV = {
+  repos: [{ name: 'SideDeck', path: '', branch: 'main', dirty: 2, ok: true }],
+  ports: [{ port: 3000, label: 'Web', up: true, url: 'http://localhost:3000' }, { port: 8080, label: 'API', up: false, url: 'http://localhost:8080' }],
+  docker: [{ name: 'redis', state: 'running', status: 'Up 3h' }] };
+const _SAMPLE_NOTES = { file: 'notes.md', text: '- Review PR #12\n- Test new widgets\n- Tag release' };
+const _SAMPLE_FEED = { items: [
+  { title: 'SideDeck Hub adds 12 new widgets', source: 'GitHub', link: '', date: 'Today' },
+  { title: 'PresentMon 2.6 improves 1% lows', source: 'Intel', link: '', date: 'Yesterday' }] };
+const _SAMPLE_TICKER = { items: [
+  { symbol: 'BTC', label: 'BTC/USD', price: 94250, change: 2.45, currency: 'USD' },
+  { symbol: 'ETH', label: 'ETH/USD', price: 3480.5, change: -0.82, currency: 'USD' },
+  { symbol: 'EUR/USD', label: 'EUR/USD', price: 1.0842, change: null, currency: 'USD' }] };
+const _DEF_ZONES = 'Lisbon=Europe/Lisbon,New York=America/New_York,Tokyo=Asia/Tokyo';
+const _PWR_MAP = {
+  lock: ['sys.lock', 'lock', 'Lock'], monitor: ['sys.monitor_off', 'monitor_off', 'Screen'],
+  sleep: ['sys.sleep', 'bedtime', 'Sleep'], signout: ['sys.signout', 'logout', 'Sign out'],
+  restart: ['sys.restart', 'restart', 'Restart'], shutdown: ['sys.shutdown', 'power', 'Shut down'],
+};
+
+Object.assign(TYPES, {
+  MIXER: { needs: null, build(w, body, ctx) {
+    const cfg = w.cfg || {};
+    const maxApps = Math.max(1, Math.min(12, +(cfg.maxApps || 4)));
+    const showMaster = _CFG_ON(cfg, 'showMaster', true);
+    const flt = String(cfg.filter || '').trim().toLowerCase();
+    let lastSig = '';
+    const el = h('<div class="mx-w"></div>'); body.appendChild(el);
+    el.addEventListener('click', e => {
+      const b = e.target.closest('button[data-mute]'); if (!b) return;
+      const name = b.dataset.mute;
+      if (name === '__master__') runAction({ id: 'volume.mute' });
+      else runAction({ id: 'pc.mixer_mute' }, name);
+    });
+    let dragT = 0;
+    el.addEventListener('input', e => {
+      const inp = e.target.closest('input[data-app]'); if (!inp) return;
+      const val = Math.round(+inp.value);
+      const pv = inp.parentElement.querySelector('.mx-p'); if (pv) pv.textContent = val + '%';
+      const now = Date.now(); if (now - dragT < 120) return; dragT = now;
+      if (inp.dataset.app === '__master__') runAction({ id: 'volume.set' }, val, true);
+      else runAction({ id: 'pc.mixer_vol' }, inp.dataset.app + '|' + val, true);
+    });
+    el.addEventListener('change', e => {
+      const inp = e.target.closest('input[data-app]'); if (!inp) return;
+      const val = Math.round(+inp.value);
+      if (inp.dataset.app === '__master__') runAction({ id: 'volume.set' }, val, true);
+      else runAction({ id: 'pc.mixer_vol' }, inp.dataset.app + '|' + val, true);
+    });
+    return c => {
+      if (el.querySelector('input:active')) return;
+      const d = c.data('mixer') || (_EMB() ? _SAMPLE_MIXER : null);
+      if (!d) { if (lastSig !== 'none') { lastSig = 'none'; el.innerHTML = `<div class="sub">${esc(T('w.no_data'))}</div>`; } return ''; }
+      let rows = [];
+      if (showMaster && d.master) rows.push({ key: '__master__', name: T('w.mx_master'), vol: d.master.vol || 0, muted: !!d.master.muted, master: true });
+      const apps = (d.sessions || []).filter(s => !flt || s.name.toLowerCase().includes(flt)).slice(0, maxApps);
+      for (const s of apps) rows.push({ key: s.name, name: s.name, vol: s.vol || 0, muted: !!s.muted });
+      const sig = JSON.stringify(rows);
+      if (sig === lastSig) return '';
+      lastSig = sig;
+      el.innerHTML = rows.length ? rows.map(r => `<div class="mx-r${r.master ? ' master' : ''}${r.muted ? ' muted' : ''}">
+        <button type="button" class="mx-m" data-mute="${esc(r.key)}" title="${esc(r.name)}">${icon(r.muted ? 'volume_off' : 'volume_up')}</button>
+        <div class="mx-b"><div class="mx-h"><span class="mx-n">${esc(r.name)}</span><span class="mx-p">${r.vol}%</span></div>
+        <input type="range" min="0" max="100" value="${r.vol}" data-app="${esc(r.key)}"></div></div>`).join('')
+        : `<div class="sub">${esc(T('w.no_data'))}</div>`;
+      return '';
+    };
+  } },
+
+  FPS: { needs: null, build(w, body) {
+    const cfg = w.cfg || {};
+    const target = Math.max(15, Math.min(500, +(cfg.targetFps || 60)));
+    const showGraph = _CFG_ON(cfg, 'showGraph', true);
+    const showGame = _CFG_ON(cfg, 'showGame', true);
+    body.innerHTML = `<div class="fps-w">
+      <div class="fps-top"><div class="fps-big"><span class="fps-v">—</span><small>FPS</small></div>
+      <div class="fps-m"><span class="fps-low">1% —</span><span class="fps-ft">— ms</span></div></div>
+      ${showGame ? '<div class="fps-g sub"></div>' : ''}
+      ${showGraph ? '<svg class="fps-sp" viewBox="0 0 120 32" preserveAspectRatio="none"><polyline fill="none" stroke="var(--acc)" stroke-width="2" points=""/></svg>' : ''}
+    </div>`;
+    const vEl = body.querySelector('.fps-v'), lowEl = body.querySelector('.fps-low'), ftEl = body.querySelector('.fps-ft');
+    const gEl = body.querySelector('.fps-g'), spEl = body.querySelector('.fps-sp polyline');
+    return c => {
+      const fps = c.val('fps.fps') ?? (_EMB() ? 144 : null);
+      const low = c.val('fps.low1') ?? (_EMB() ? 96 : null);
+      const ft = c.val('fps.frametime') ?? (_EMB() ? 6.9 : null);
+      vEl.textContent = fps == null ? '—' : Math.round(fps);
+      vEl.style.color = fps == null ? '' : fps >= target ? 'var(--ok,#22c55e)' : fps >= target * 0.7 ? 'var(--warn,#eab308)' : 'var(--crit,#ef4444)';
+      lowEl.textContent = `1% ${low == null ? '—' : Math.round(low)}`;
+      ftEl.textContent = `${ft == null ? '—' : ft.toFixed(1)} ms`;
+      if (gEl) { const gm = c.data('game'); gEl.textContent = gm && gm.name ? gm.name : (_EMB() ? 'Cyberpunk 2077' : T('w.fps_idle')); }
+      if (spEl) {
+        const hist = (c.hist('fps.frametime', 60) || []).map(p => p[1]).filter(x => typeof x === 'number' && Number.isFinite(x));
+        const pts = hist.length >= 2 ? hist : (_EMB() ? [7.1, 6.8, 7.4, 6.5, 6.9, 8.2, 6.6, 6.9] : []);
+        if (pts.length >= 2) {
+          const mx = Math.max(16.7, ...pts) * 1.1;
+          spEl.setAttribute('points', pts.map((v, i) => `${(i / (pts.length - 1) * 120).toFixed(1)},${(30 - Math.min(28, v / mx * 28)).toFixed(1)}`).join(' '));
+        } else spEl.setAttribute('points', '');
+      }
+      return '';
+    };
+  } },
+
+  OBS: { needs: null, build(w, body) {
+    const cfg = w.cfg || {};
+    const showScenes = _CFG_ON(cfg, 'showScenes', true);
+    const showAudio = _CFG_ON(cfg, 'showAudio', true);
+    const showReplay = _CFG_ON(cfg, 'showReplay', true);
+    let lastSig = '';
+    const el = h('<div class="obs-w"></div>'); body.appendChild(el);
+    el.addEventListener('click', e => {
+      const b = e.target.closest('button[data-obs]'); if (!b) return;
+      runAction({ id: 'pc.obs_cmd' }, b.dataset.obs);
+    });
+    return c => {
+      const d = c.data('obs') || (_EMB() ? _SAMPLE_OBS : null);
+      if (!d) { if (lastSig !== 'none') { lastSig = 'none'; el.innerHTML = `<div class="sub">${esc(T('w.obs_off'))}</div>`; } return ''; }
+      const sig = JSON.stringify([d, showScenes, showAudio, showReplay]);
+      if (sig === lastSig) return ''; lastSig = sig;
+      let html = `<div class="obs-top">
+        <button type="button" class="obs-btn${d.streaming ? ' live' : ''}" data-obs="stream">${d.streaming ? '● LIVE' : 'LIVE'}${d.streaming && d.streamTime ? ` <small>${esc(d.streamTime)}</small>` : ''}</button>
+        <button type="button" class="obs-btn${d.recording ? ' rec' : ''}" data-obs="record">${d.recording ? '● REC' : 'REC'}${d.recording && d.recTime ? ` <small>${esc(d.recTime)}</small>` : ''}</button>
+        ${showReplay ? `<button type="button" class="obs-btn" data-obs="replay">Replay</button>` : ''}
+      </div>`;
+      if (showScenes && (d.scenes || []).length) {
+        html += `<div class="obs-sc">${d.scenes.slice(0, 8).map(s => `<button type="button" class="${s === d.scene ? 'on' : ''}" data-obs="${esc('scene|' + s)}">${esc(s)}</button>`).join('')}</div>`;
+      }
+      if (showAudio && (d.inputs || []).length) {
+        html += `<div class="obs-aud">${d.inputs.slice(0, 6).map(a => `<button type="button" class="${a.muted ? 'muted' : ''}" data-obs="${esc('mute|' + a.name)}">${icon(a.muted ? 'mic_off' : 'volume_up')}<span>${esc(a.name)}</span></button>`).join('')}</div>`;
+      }
+      el.innerHTML = html; return '';
+    };
+  } },
+
+  BATTERIES: { needs: null, build(w, body) {
+    const cfg = w.cfg || {};
+    const lowPct = Math.max(5, Math.min(50, +(cfg.lowPct || 20)));
+    const showPc = _CFG_ON(cfg, 'showPc', true);
+    const showBt = _CFG_ON(cfg, 'showBt', true);
+    let lastSig = '';
+    const el = h('<div class="bat-w rows"></div>'); body.appendChild(el);
+    return c => {
+      const items = [];
+      if (showPc) {
+        const pc = c.val('bat.level');
+        if (pc != null) items.push({ name: 'PC', pct: Math.round(pc), plugged: (c.val('bat.plugged') || 0) > 0.5 });
+      }
+      if (showBt) {
+        for (const [id, s] of c.catalog.entries()) {
+          if (!/^bt\..+\.battery$/.test(id)) continue;
+          const v = c.val(id); if (v != null) items.push({ name: s.name || id, pct: Math.round(v), plugged: false });
+        }
+      }
+      if (!items.length && _EMB()) {
+        items.push({ name: 'PC', pct: 78, plugged: true }, { name: 'MX Master 3S', pct: 64, plugged: false }, { name: 'G Pro X', pct: 18, plugged: false });
+      }
+      const sig = JSON.stringify(items); if (sig === lastSig) return ''; lastSig = sig;
+      el.innerHTML = items.length ? items.map(it => {
+        const cls = it.pct <= lowPct && !it.plugged ? ' low' : it.plugged ? ' chg' : '';
+        return `<div class="bat-r${cls}"><div class="bat-h"><span class="n">${esc(it.name)}${it.plugged ? ' ⚡' : ''}</span><b>${it.pct}%</b></div>
+          <div class="bat-bar"><i style="width:${Math.max(0, Math.min(100, it.pct))}%"></i></div></div>`;
+      }).join('') : `<div class="sub">${esc(T('w.no_data'))}</div>`;
+      return '';
+    };
+  } },
+
+  PRIVACY: { needs: null, build(w, body) {
+    const cfg = w.cfg || {};
+    const onAirLabel = String(cfg.onAirLabel || 'ON AIR');
+    const showMicBtn = _CFG_ON(cfg, 'showMicBtn', true);
+    const showLock = _CFG_ON(cfg, 'showLock', true);
+    body.innerHTML = `<div class="prv-w">
+      <div class="prv-badge"><i class="prv-dot"></i><b class="prv-txt"></b></div>
+      <div class="prv-chips"><span class="prv-cam"></span><span class="prv-mic"></span>${showLock ? '<span class="prv-lck"></span>' : ''}</div>
+      ${showMicBtn ? `<button type="button" class="prv-b"></button>` : ''}
+    </div>`;
+    const badge = body.querySelector('.prv-badge'), txt = body.querySelector('.prv-txt');
+    const camEl = body.querySelector('.prv-cam'), micEl = body.querySelector('.prv-mic');
+    const lckEl = body.querySelector('.prv-lck'), btn = body.querySelector('.prv-b');
+    if (btn) btn.addEventListener('click', () => runAction({ id: 'mic.mute' }));
+    return c => {
+      const cam = (c.val('privacy.camera') ?? (_EMB() ? 1 : 0)) > 0.5;
+      const mic = (c.val('privacy.mic') ?? (_EMB() ? 1 : 0)) > 0.5;
+      const muted = (c.val('audio.mic_mute') ?? 0) > 0.5;
+      const locked = (c.val('session.locked') ?? 0) > 0.5;
+      const active = cam || mic;
+      badge.className = 'prv-badge' + (active ? ' on' : '');
+      txt.textContent = active ? onAirLabel : T('w.prv_idle');
+      camEl.className = 'prv-c' + (cam ? ' on' : ''); camEl.innerHTML = icon('camera') + ' CAM';
+      micEl.className = 'prv-c' + (mic ? ' on' : ''); micEl.innerHTML = icon(muted ? 'mic_off' : 'mic') + ' MIC';
+      if (lckEl) { lckEl.className = 'prv-c' + (locked ? ' on' : ''); lckEl.innerHTML = icon('lock'); }
+      if (btn) { btn.className = 'prv-b' + (muted ? ' muted' : ''); btn.innerHTML = `${icon(muted ? 'mic_off' : 'mic')}<span>${esc(T(muted ? 'w.prv_unmute' : 'w.prv_mute'))}</span>`; }
+      return '';
+    };
+  } },
+
+  HA: { needs: null, build(w, body) {
+    const cfg = w.cfg || {};
+    const cols = Math.max(1, Math.min(4, +(cfg.cols || 2)));
+    const showSensors = _CFG_ON(cfg, 'showSensors', true);
+    const wanted = new Set(String(cfg.entities || '').split(/[\n,]+/).map(x => x.trim()).filter(Boolean));
+    let lastSig = '';
+    const el = h(`<div class="ha-w" style="grid-template-columns:repeat(${cols},minmax(0,1fr))"></div>`); body.appendChild(el);
+    el.addEventListener('click', e => {
+      const b = e.target.closest('button[data-ha]'); if (!b) return;
+      runAction({ id: 'pc.ha_toggle' }, b.dataset.ha);
+    });
+    return c => {
+      const d = c.data('ha') || (_EMB() ? _SAMPLE_HA : null);
+      if (!d || !(d.entities || []).length) { if (lastSig !== 'none') { lastSig = 'none'; el.innerHTML = `<div class="sub">${esc(T('w.ha_off'))}</div>`; } return ''; }
+      const list = d.entities.filter(e => (!wanted.size || wanted.has(e.id)) && (showSensors || e.on != null));
+      const sig = JSON.stringify(list); if (sig === lastSig) return ''; lastSig = sig;
+      el.innerHTML = list.map(e => {
+        const isToggle = e.on != null;
+        const valTxt = isToggle ? (e.on ? (e.brightness != null ? `${e.brightness}%` : 'ON') : 'OFF') : `${e.state}${e.unit ? ' ' + e.unit : ''}`;
+        return isToggle
+          ? `<button type="button" class="ha-t${e.on ? ' on' : ''}" data-ha="${esc(e.id)}"><span class="ha-n">${esc(e.name)}</span><b>${esc(valTxt)}</b></button>`
+          : `<div class="ha-t sen"><span class="ha-n">${esc(e.name)}</span><b>${esc(valTxt)}</b></div>`;
+      }).join('');
+      return '';
+    };
+  } },
+
+  DEV: { needs: null, build(w, body) {
+    const cfg = w.cfg || {};
+    const showRepos = _CFG_ON(cfg, 'showRepos', true);
+    const showPorts = _CFG_ON(cfg, 'showPorts', true);
+    const showDocker = _CFG_ON(cfg, 'showDocker', true);
+    let lastSig = '';
+    const el = h('<div class="dev-w rows"></div>'); body.appendChild(el);
+    el.addEventListener('click', e => {
+      const pu = e.target.closest('button[data-url]'); if (pu && pu.dataset.url) { runAction({ id: 'pc.open_url' }, pu.dataset.url); return; }
+      const pp = e.target.closest('button[data-path]'); if (pp && pp.dataset.path) runAction({ id: 'pc.open_path' }, pp.dataset.path);
+    });
+    return c => {
+      const d = c.data('dev') || (_EMB() ? _SAMPLE_DEV : null);
+      if (!d) { if (lastSig !== 'none') { lastSig = 'none'; el.innerHTML = `<div class="sub">${esc(T('w.dev_off'))}</div>`; } return ''; }
+      const sig = JSON.stringify([d, showRepos, showPorts, showDocker]); if (sig === lastSig) return ''; lastSig = sig;
+      let html = '';
+      if (showRepos) for (const r of d.repos || []) {
+        html += `<button type="button" class="dev-r" data-path="${esc(r.path || '')}"><i class="dot ${r.ok ? (r.dirty ? 'warn' : 'ok') : 'err'}"></i><span class="n">${esc(r.name)}</span><span class="dim">${esc(r.branch || '—')}${r.dirty ? ` · *${r.dirty}` : ''}</span></button>`;
+      }
+      if (showPorts) for (const p of d.ports || []) {
+        html += `<button type="button" class="dev-r" data-url="${esc(p.url || '')}"><i class="dot ${p.up ? 'ok' : 'off'}"></i><span class="n">${esc(p.label)}</span><span class="dim">:${p.port}</span></button>`;
+      }
+      if (showDocker) for (const dk of d.docker || []) {
+        html += `<div class="dev-r"><i class="dot ${dk.state === 'running' ? 'ok' : 'off'}"></i><span class="n">${esc(dk.name)}</span><span class="dim">${esc(dk.state)}</span></div>`;
+      }
+      el.innerHTML = html || `<div class="sub">${esc(T('w.no_data'))}</div>`; return '';
+    };
+  } },
+
+  NOTES: { needs: null, build(w, body) {
+    const cfg = w.cfg || {};
+    const fs = { sm: '11.5px', md: '13px', lg: '15px' }[cfg.fontSize] || '13px';
+    const editable = _CFG_ON(cfg, 'editable', true);
+    const maxLines = Math.max(2, Math.min(40, +(cfg.maxLines || 12)));
+    body.innerHTML = `<div class="nt-w"><div class="nt-tx" style="font-size:${fs};-webkit-line-clamp:${maxLines}"></div>
+      <div class="nt-ft"><span class="nt-fn dim"></span>${editable ? `<button type="button" class="nt-ed">${icon('edit')}</button>` : ''}</div></div>`;
+    const tx = body.querySelector('.nt-tx'), fn = body.querySelector('.nt-fn'), ed = body.querySelector('.nt-ed');
+    let lastText = '';
+    if (ed) ed.addEventListener('click', () => {
+      openDialog(T('t.NOTES'), `<textarea id="fNoteTxt" rows="8" style="width:100%;resize:vertical">${esc(lastText)}</textarea>`,
+        [{ label: T('b.cancel') }, { label: T('b.save'), cls: 'primary', click: () => {
+          runAction({ id: 'pc.notes_save' }, form.querySelector('#fNoteTxt').value);
+        } }]);
+    });
+    return c => {
+      const d = c.data('notes') || (_EMB() ? _SAMPLE_NOTES : null);
+      if (!d) { tx.textContent = T('w.no_data'); fn.textContent = ''; return ''; }
+      lastText = d.text || '';
+      tx.textContent = lastText || T('w.note_empty');
+      fn.textContent = d.file || 'notes.md';
+      return '';
+    };
+  } },
+
+  WORLDCLOCK: { needs: null, build(w, body) {
+    const cfg = w.cfg || {};
+    const zonesRaw = String(cfg.zones || _DEF_ZONES);
+    const zones = zonesRaw.split(',').map(p => p.trim()).filter(Boolean).map(p => {
+      const [lbl, tz] = p.includes('=') ? p.split('=').map(x => x.trim()) : [p.split('/').pop().replace(/_/g, ' '), p];
+      return { label: lbl, tz };
+    }).slice(0, 6);
+    const f24 = _CFG_ON(cfg, 'format24', true);
+    const showDate = _CFG_ON(cfg, 'showDate', true);
+    const el = h('<div class="wc-w"></div>'); body.appendChild(el);
+    return c => {
+      const now = new Date(c.now || Date.now());
+      el.innerHTML = zones.map(z => {
+        let tm = '—', dt = '';
+        try {
+          tm = new Intl.DateTimeFormat(c.locale || 'en', { timeZone: z.tz, hour: '2-digit', minute: '2-digit', hour12: !f24 }).format(now);
+          if (showDate) dt = new Intl.DateTimeFormat(c.locale || 'en', { timeZone: z.tz, weekday: 'short', day: 'numeric', month: 'short' }).format(now);
+        } catch { tm = 'TZ?'; }
+        return `<div class="wc-c"><span class="wc-l">${esc(z.label)}</span><b>${esc(tm)}</b>${dt ? `<small>${esc(dt)}</small>` : ''}</div>`;
+      }).join('');
+      return '';
+    };
+  } },
+
+  FEED: { needs: null, build(w, body) {
+    const cfg = w.cfg || {};
+    const maxItems = Math.max(1, Math.min(20, +(cfg.maxItems || 6)));
+    const rotateSec = Math.max(0, Math.min(120, +(cfg.rotateSec || 0)));
+    const srcFlt = String(cfg.sourceFilter || '').trim().toLowerCase();
+    let lastSig = '', rotIdx = 0, lastRot = 0;
+    const el = h('<div class="fd-w rows"></div>'); body.appendChild(el);
+    el.addEventListener('click', e => {
+      const b = e.target.closest('button[data-link]'); if (b && b.dataset.link) runAction({ id: 'pc.open_url' }, b.dataset.link);
+    });
+    return c => {
+      const d = c.data('feed') || (_EMB() ? _SAMPLE_FEED : null);
+      if (!d || !(d.items || []).length) { if (lastSig !== 'none') { lastSig = 'none'; el.innerHTML = `<div class="sub">${esc(T('w.fd_off'))}</div>`; } return ''; }
+      const list = d.items.filter(it => !srcFlt || (it.source || '').toLowerCase().includes(srcFlt)).slice(0, maxItems);
+      if (!list.length) { el.innerHTML = `<div class="sub">${esc(T('w.no_data'))}</div>`; return ''; }
+      if (rotateSec > 0) {
+        const now = c.now || Date.now();
+        if (now - lastRot >= rotateSec * 1000) { lastRot = now; rotIdx = (rotIdx + 1) % list.length; }
+        const it = list[rotIdx % list.length];
+        const sig = 'rot|' + rotIdx + '|' + it.title; if (sig === lastSig) return ''; lastSig = sig;
+        el.innerHTML = `<button type="button" class="fd-r big" data-link="${esc(it.link || '')}"><b>${esc(it.title)}</b><small>${esc(it.source || '')}${it.date ? ' · ' + esc(it.date) : ''}</small></button>`;
+        return '';
+      }
+      const sig = JSON.stringify(list); if (sig === lastSig) return ''; lastSig = sig;
+      el.innerHTML = list.map(it => `<button type="button" class="fd-r" data-link="${esc(it.link || '')}"><span class="n">${esc(it.title)}</span><small>${esc(it.source || '')}</small></button>`).join('');
+      return '';
+    };
+  } },
+
+  TICKER: { needs: null, build(w, body) {
+    const cfg = w.cfg || {};
+    const syms = new Set(String(cfg.symbols || '').split(/[\n,]+/).map(x => x.trim().toUpperCase()).filter(Boolean));
+    const compact = _CFG_ON(cfg, 'compact', false);
+    const showChange = _CFG_ON(cfg, 'showChange', true);
+    let lastSig = '';
+    const el = h(`<div class="tk-w${compact ? ' cmp' : ''}"></div>`); body.appendChild(el);
+    return c => {
+      const d = c.data('ticker') || (_EMB() ? _SAMPLE_TICKER : null);
+      if (!d || !(d.items || []).length) { if (lastSig !== 'none') { lastSig = 'none'; el.innerHTML = `<div class="sub">${esc(T('w.tk_off'))}</div>`; } return ''; }
+      const list = d.items.filter(it => !syms.size || syms.has(String(it.symbol || '').toUpperCase()));
+      const sig = JSON.stringify(list); if (sig === lastSig) return ''; lastSig = sig;
+      el.innerHTML = list.map(it => {
+        const p = it.price >= 1000 ? it.price.toLocaleString(c.locale || 'en', { maximumFractionDigits: 0 })
+          : it.price >= 10 ? it.price.toFixed(2) : it.price.toFixed(4);
+        const ch = it.change;
+        const chCls = ch == null ? '' : ch >= 0 ? ' up' : ' dn';
+        return `<div class="tk-r"><span class="tk-s">${esc(it.label || it.symbol)}</span><b>${esc(p)}</b>${showChange && ch != null ? `<small class="${chCls}">${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%</small>` : ''}</div>`;
+      }).join('');
+      return '';
+    };
+  } },
+
+  POWER: { needs: null, build(w, body) {
+    const cfg = w.cfg || {};
+    const cols = Math.max(1, Math.min(4, +(cfg.cols || 2)));
+    const confirmAll = _CFG_ON(cfg, 'confirmAll', false);
+    const keys = String(cfg.buttons || 'lock,monitor,sleep,restart').split(',').map(x => x.trim()).filter(k => _PWR_MAP[k]);
+    const el = h(`<div class="pw-w" style="grid-template-columns:repeat(${cols},minmax(0,1fr))"></div>`);
+    el.innerHTML = keys.map(k => {
+      const [id, ico, lbl] = _PWR_MAP[k];
+      return `<button type="button" class="pw-b" data-pw="${k}" data-id="${id}">${icon(ico)}<span>${esc(lbl)}</span></button>`;
+    }).join('');
+    el.addEventListener('click', e => {
+      const b = e.target.closest('button[data-id]'); if (!b) return;
+      const k = b.dataset.pw, id = b.dataset.id;
+      const needConfirm = confirmAll || ['sleep', 'signout', 'restart', 'shutdown'].includes(k);
+      runAction({ id, name: _PWR_MAP[k][2], confirm: needConfirm });
+    });
+    body.appendChild(el);
+    return () => '';
+  } },
+});
+
 /* the types offered in the editor, by group (DECK stays only for the PC profile bar: a mode uses buttons) */
 const TYPE_GROUPS = [
-  ['g.sensors', ['VALUE', 'GAUGE', 'BAR', 'CHART', 'HARDWARE', 'NETWORK', 'STORAGE', 'PROCESSES']],
-  ['g.control', ['BUTTON', 'SLIDER', 'MEDIA', 'NOWPLAYING']],
-  ['g.info', ['CLOCK', 'MONTH', 'WEATHER', 'CALENDAR', 'FOOTBALL', 'AI', 'STATUS']],
-  ['g.tools', ['POMODORO', 'TIMER', 'CHECKLIST', 'REMINDER', 'IMAGE', 'EMPTY']],
-  ['g.pc', ['SWITCHER', 'RECENT', 'CLIPBOARD', 'QUEUE']],
+  ['g.sensors', ['VALUE', 'GAUGE', 'BAR', 'CHART', 'HARDWARE', 'NETWORK', 'STORAGE', 'PROCESSES', 'FPS', 'BATTERIES']],
+  ['g.control', ['BUTTON', 'SLIDER', 'MEDIA', 'NOWPLAYING', 'MIXER', 'OBS', 'HA', 'POWER']],
+  ['g.info', ['CLOCK', 'WORLDCLOCK', 'MONTH', 'WEATHER', 'CALENDAR', 'FOOTBALL', 'AI', 'STATUS', 'FEED', 'TICKER']],
+  ['g.tools', ['POMODORO', 'TIMER', 'CHECKLIST', 'REMINDER', 'NOTES', 'IMAGE', 'EMPTY']],
+  ['g.pc', ['SWITCHER', 'RECENT', 'CLIPBOARD', 'QUEUE', 'PRIVACY', 'DEV']],
 ];
 TYPE_ORDER.splice(0, TYPE_ORDER.length, ...TYPE_GROUPS.flatMap(g => g[1]));
 
 const TYPE_ICON = { PROCESSES: 'apps', BUTTON: 'bolt', SLIDER: 'tune', MEDIA: 'music', NOWPLAYING: 'headset', CLOCK: 'schedule',
   HARDWARE: 'cpu', NETWORK: 'wifi', STORAGE: 'save', STATUS: 'sensors', EMPTY: 'note', WEATHER: 'cloud', CALENDAR: 'calendar',
   AI: 'code', POMODORO: 'timer', CHECKLIST: 'bookmark', REMINDER: 'bell', IMAGE: 'image', DECK: 'apps',
-  MONTH: 'calendar', TIMER: 'hourglass', QUEUE: 'queue', CLIPBOARD: 'clipboard', RECENT: 'history', SWITCHER: 'layers', FOOTBALL: 'ball' };
+  MONTH: 'calendar', TIMER: 'hourglass', QUEUE: 'queue', CLIPBOARD: 'clipboard', RECENT: 'history', SWITCHER: 'layers', FOOTBALL: 'ball',
+  MIXER: 'volume_up', FPS: 'game', OBS: 'videocam', BATTERIES: 'bolt', PRIVACY: 'shield', HA: 'home',
+  DEV: 'terminal', NOTES: 'note', WORLDCLOCK: 'schedule', FEED: 'web', TICKER: 'chart', POWER: 'power' };
 const CAT_ICON = { CPU: 'cpu', GPU: 'gpu', RAM: 'memory', Network: 'web', Disk: 'save', Board: 'cpu', System: 'bolt',
   Weather: 'cloud', AI: 'code', Home: 'home', Custom: 'tune' };
 /** the icon in a widget's header: from its first sensor (temperature, CPU, GPU...), its action, or its type */

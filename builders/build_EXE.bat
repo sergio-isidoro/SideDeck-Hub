@@ -1,7 +1,7 @@
 @if "%DEBUG%"=="" @echo off
 @rem ##########################################################################
 @rem
-@rem  SideDeck Hub Windows EXE build script (builds .exe + .sha256)
+@rem  SideDeck Hub Windows EXE build script (outputs to release\ as .exe + .sha256)
 @rem
 @rem ##########################################################################
 
@@ -10,13 +10,12 @@ if "%OS%"=="Windows_NT" setlocal enabledelayedexpansion
 set "DIRNAME=%~dp0"
 if "%DIRNAME%"=="" set "DIRNAME=."
 set "APP_BASE_NAME=%~n0"
-for %%i in ("%DIRNAME%") do set "APP_HOME=%%~fi"
+for %%i in ("%DIRNAME%..") do set "APP_HOME=%%~fi"
 if "%APP_HOME:~-1%"=="\" set "APP_HOME=%APP_HOME:~0,-1%"
 
 set "AGENT_DIR=%APP_HOME%\pc_agent"
-if not exist "%AGENT_DIR%\run_agent.pyw" if exist "%APP_HOME%\run_agent.pyw" (
-    set "AGENT_DIR=%APP_HOME%"
-)
+set "RELEASE_DIR=%APP_HOME%\release"
+if not exist "%RELEASE_DIR%" mkdir "%RELEASE_DIR%"
 
 if not exist "%AGENT_DIR%\run_agent.pyw" (
     echo. 1>&2
@@ -118,7 +117,7 @@ if "%CLEAN_BUILD%"=="1" (
     echo Cleaning previous build artifacts...
     if exist "build" rmdir /s /q "build"
     if exist "SideDeck_Hub.spec" del /f /q "SideDeck_Hub.spec"
-    for %%F in ("dist\SideDeck_Hub*.exe" "dist\SideDeck_Hub*.exe.sha256") do (
+    for %%F in ("%RELEASE_DIR%\SideDeck_Hub*.exe" "%RELEASE_DIR%\SideDeck_Hub*.exe.sha256" "dist\SideDeck_Hub*.exe" "dist\SideDeck_Hub*.exe.sha256") do (
         if exist "%%~fF" del /f /q "%%~fF"
     )
 )
@@ -140,7 +139,7 @@ echo Building SideDeck_Hub executable...
     --add-data "pcdash\webui;pcdash\webui" --add-data "pcdash\webclient;pcdash\webclient" --add-data "vendor;vendor" --add-data "licenses;vendor\licenses" ^
     --collect-all HardwareMonitor --collect-all pythonnet --collect-all clr_loader --collect-all webview ^
     --hidden-import pystray._win32 --hidden-import comtypes.stream --collect-submodules pycaw ^
-    --hidden-import pcdash.webcert --hidden-import pcdash.firewall --hidden-import pcdash.mdns --collect-all zeroconf --hidden-import pcdash.integrations.media --hidden-import pcdash.integrations.weather --hidden-import pcdash.integrations.calendar_ics --hidden-import pcdash.integrations.homeassistant --hidden-import pcdash.integrations.obs --hidden-import pcdash.integrations.ai_usage --hidden-import pcdash.integrations.updates --hidden-import pcdash.integrations.api --hidden-import pcdash.integrations.steam --hidden-import pcdash.layouts --hidden-import pcdash.alerts --hidden-import pcdash.media --hidden-import pcdash.sensors.demo --collect-all winrt --collect-data tzdata --hidden-import websocket --hidden-import segno --hidden-import comtypes.client ^
+    --hidden-import pcdash.webcert --hidden-import pcdash.firewall --hidden-import pcdash.mdns --collect-all zeroconf --hidden-import pcdash.integrations.media --hidden-import pcdash.integrations.weather --hidden-import pcdash.integrations.calendar_ics --hidden-import pcdash.integrations.homeassistant --hidden-import pcdash.integrations.obs --hidden-import pcdash.integrations.ai_usage --hidden-import pcdash.integrations.updates --hidden-import pcdash.integrations.api --hidden-import pcdash.integrations.steam --hidden-import pcdash.integrations.extra_widgets --hidden-import pcdash.layouts --hidden-import pcdash.alerts --hidden-import pcdash.media --hidden-import pcdash.sensors.demo --collect-all winrt --collect-data tzdata --hidden-import websocket --hidden-import segno --hidden-import comtypes.client ^
     run_agent.pyw
 if %ERRORLEVEL% neq 0 goto fail
 
@@ -158,14 +157,14 @@ if not defined APP_VER (
 )
 
 set "EXE_RAW=%AGENT_DIR%\dist\SideDeck_Hub.exe"
-set "EXE_OUT=%AGENT_DIR%\dist\SideDeck_Hub_V%APP_VER%.exe"
+set "EXE_OUT=%RELEASE_DIR%\SideDeck_Hub_V%APP_VER%.exe"
 
 if not exist "%EXE_RAW%" (
     echo ERROR: Expected PyInstaller output not found: "%EXE_RAW%". 1>&2
     goto fail
 )
 
-for %%F in ("%AGENT_DIR%\dist\SideDeck_Hub_V*.exe" "%AGENT_DIR%\dist\SideDeck_Hub_V*.exe.sha256") do (
+for %%F in ("%RELEASE_DIR%\SideDeck_Hub_V*.exe" "%RELEASE_DIR%\SideDeck_Hub_V*.exe.sha256") do (
     if exist "%%~fF" if /i not "%%~fF"=="%EXE_OUT%" if /i not "%%~fF"=="%EXE_OUT%.sha256" (
         del /f /q "%%~fF"
     )
@@ -245,8 +244,8 @@ goto parse_args
 :usage
 echo Usage: %APP_BASE_NAME% [clean^|build] [--sync-deps] [--skip-pip] [--no-admin] [--help]
 echo.
-echo   (no args)    Prompts whether to clean and rebuild, then builds the EXE + .sha256.
-echo   clean        Removes pc_agent\build, .spec and previous dist EXEs before building.
+echo   (no args)    Prompts whether to clean and rebuild, then builds release\SideDeck_Hub_V^<version^>.exe + .sha256.
+echo   clean        Removes pc_agent\build, .spec and previous release EXEs before building.
 echo   build        Incremental rebuild without prompting.
 echo   --sync-deps  Forces pip install of pc_agent\requirements.txt and pyinstaller.
 echo   --skip-pip   Skips dependency check and pip install.

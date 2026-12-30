@@ -881,6 +881,21 @@ function sampleWidget(type) {
   if (type === 'MONTH' || type === 'QUEUE' || type === 'CLIPBOARD') { o.cols = 2; o.rows = 2; }
   if (type === 'SWITCHER') o.cols = 2;
   if (type === 'FOOTBALL') { o.cols = 3; o.rows = 3; o.fb = { tabs: ['game', 'today', 'table', 'next'], tab: 'game' }; }
+  const defCfg = {
+    MIXER: [{ maxApps: '4', showMaster: '1', filter: '' }, 2, 2],
+    FPS: [{ targetFps: '60', showGraph: '1', showGame: '1' }, 2, 1],
+    OBS: [{ showScenes: '1', showAudio: '1', showReplay: '1' }, 2, 2],
+    BATTERIES: [{ lowPct: '20', showPc: '1', showBt: '1' }, 2, 1],
+    PRIVACY: [{ onAirLabel: 'ON AIR', showMicBtn: '1', showLock: '1' }, 2, 1],
+    HA: [{ entities: '', cols: '2', showSensors: '1' }, 2, 2],
+    DEV: [{ showRepos: '1', showPorts: '1', showDocker: '1' }, 2, 2],
+    NOTES: [{ fontSize: 'md', editable: '1', maxLines: '12' }, 2, 2],
+    WORLDCLOCK: [{ zones: 'Lisbon=Europe/Lisbon,New York=America/New_York,Tokyo=Asia/Tokyo', format24: '1', showDate: '1' }, 2, 1],
+    FEED: [{ maxItems: '6', rotateSec: '0', sourceFilter: '' }, 2, 2],
+    TICKER: [{ symbols: '', compact: '0', showChange: '1' }, 2, 1],
+    POWER: [{ buttons: 'lock,monitor,sleep,restart', confirmAll: '0', cols: '2' }, 2, 1],
+  }[type];
+  if (defCfg) { o.cfg = Object.assign({}, defCfg[0]); o.cols = defCfg[1]; o.rows = defCfg[2]; }
   return W(type, o);
 }
 let galTimer = null;
@@ -927,6 +942,7 @@ function widgetDialog(orig) {
       if (k === 'TIMER' && !w.tmr) w.tmr = { mode: 'down', min: 5 };
       if (k === 'RECENT' && !w.rec) w.rec = { show: 'all' };
       if (k === 'FOOTBALL') { w.fb = w.fb || { tabs: ['game', 'today', 'table', 'next'], tab: 'game' }; w.cols = Math.max(3, w.cols || 1); w.rows = Math.max(3, w.rows || 1); }
+      if (s.cfg && !w.cfg) w.cfg = Object.assign({}, s.cfg);
     }
     w.type = k; step = 2; draw();
   };
@@ -989,6 +1005,21 @@ function widgetDialog(orig) {
     }
     if (w.type === 'POMODORO') body += `<div class="f2"><label class="f"><span>${T('e.pomo_work')}</span><input type="number" id="fWork" min="1" max="120" value="${w.work || 25}"></label>
       <label class="f"><span>${T('e.pomo_break')}</span><input type="number" id="fBrk" min="1" max="60" value="${w.brk || 5}"></label></div>`;
+    const cfg = w.cfg || {};
+    const cInp = (k, lbl, val, ph = '') => `<label class="f"><span>${esc(lbl)}</span><input type="text" data-cfg="${k}" value="${esc(val ?? '')}" placeholder="${esc(ph)}"></label>`;
+    const cChk = (k, lbl, def = true) => { const on = cfg[k] == null || cfg[k] === '' ? def : cfg[k] !== '0' && cfg[k] !== 'false'; return `<label class="check"><input type="checkbox" data-cfg-chk="${k}" ${on ? 'checked' : ''}> ${esc(lbl)}</label>`; };
+    if (w.type === 'MIXER') body += cInp('maxApps', 'Max apps', cfg.maxApps || '4') + cInp('filter', 'Filter', cfg.filter || '', 'Spotify') + cChk('showMaster', 'Master volume', true);
+    if (w.type === 'FPS') body += cInp('targetFps', 'Target FPS', cfg.targetFps || '60') + cChk('showGraph', 'Frame-time graph', true) + cChk('showGame', 'Game name', true);
+    if (w.type === 'OBS') body += cChk('showScenes', 'Scenes', true) + cChk('showAudio', 'Audio inputs', true) + cChk('showReplay', 'Replay button', true);
+    if (w.type === 'BATTERIES') body += cInp('lowPct', 'Low %', cfg.lowPct || '20') + cChk('showPc', 'PC battery', true) + cChk('showBt', 'Bluetooth devices', true);
+    if (w.type === 'PRIVACY') body += cInp('onAirLabel', 'Active label', cfg.onAirLabel || 'ON AIR') + cChk('showMicBtn', 'Mic mute button', true) + cChk('showLock', 'Lock badge', true);
+    if (w.type === 'HA') body += cInp('entities', 'Entities', cfg.entities || '', 'light.office,switch.desk') + cInp('cols', 'Columns', cfg.cols || '2') + cChk('showSensors', 'Show sensors', true);
+    if (w.type === 'DEV') body += cChk('showRepos', 'Git repos', true) + cChk('showPorts', 'Local ports', true) + cChk('showDocker', 'Docker containers', true);
+    if (w.type === 'NOTES') body += `<label class="f"><span>Font size</span><select data-cfg="fontSize">${['sm','md','lg'].map(x => `<option value="${x}" ${(cfg.fontSize||'md')===x?'selected':''}>${x.toUpperCase()}</option>`).join('')}</select></label>` + cInp('maxLines', 'Max lines', cfg.maxLines || '12') + cChk('editable', 'Editable on device', true);
+    if (w.type === 'WORLDCLOCK') body += cInp('zones', 'Zones (Label=TZ,...)', cfg.zones || 'Lisbon=Europe/Lisbon,New York=America/New_York,Tokyo=Asia/Tokyo') + cChk('format24', '24-hour', true) + cChk('showDate', 'Show date', true);
+    if (w.type === 'FEED') body += cInp('maxItems', 'Max items', cfg.maxItems || '6') + cInp('rotateSec', 'Rotate (s, 0=list)', cfg.rotateSec || '0') + cInp('sourceFilter', 'Source filter', cfg.sourceFilter || '');
+    if (w.type === 'TICKER') body += cInp('symbols', 'Symbols filter', cfg.symbols || '', 'BTC,ETH,EUR/USD') + cChk('compact', 'Compact layout', false) + cChk('showChange', '24h change', true);
+    if (w.type === 'POWER') body += cInp('buttons', 'Buttons (lock,monitor,sleep,signout,restart,shutdown)', cfg.buttons || 'lock,monitor,sleep,restart') + cInp('cols', 'Columns', cfg.cols || '2') + cChk('confirmAll', 'Confirm all actions', false);
     const f = openDialog(orig ? T('e.edit') : T('e.add'), body, [
       { label: T('b.cancel') },
       { label: T('b.save'), cls: 'primary', click: () => { collect(); if (!valid()) return false; if (!orig && duplicate(w) && !confirm(T('e.dup_q'))) return false; save(); } },
@@ -1097,6 +1128,12 @@ function widgetDialog(orig) {
     const ifit = f.querySelector('#fImgFit');
     if (ifit) w.img = Object.assign({ ids: [] }, w.img || {}, { fit: ifit.value, fx: f.querySelector('#fImgFx').value, every: +f.querySelector('#fImgEvery').value,
                                                                 play: f.querySelector('#fImgPlay').checked, gif: f.querySelector('#fImgGif').checked });
+    const cfgEls = f.querySelectorAll('[data-cfg],[data-cfg-chk]');
+    if (cfgEls.length) {
+      w.cfg = Object.assign({}, w.cfg || {});
+      f.querySelectorAll('[data-cfg]').forEach(el => { w.cfg[el.dataset.cfg] = el.value; });
+      f.querySelectorAll('[data-cfg-chk]').forEach(el => { w.cfg[el.dataset.cfgChk] = el.checked ? '1' : '0'; });
+    }
   }
   function valid() {
     const t = TYPES[w.type];

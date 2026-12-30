@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -528,7 +529,7 @@ fun SettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        Icons.Filled.Launch,
+                                        Icons.AutoMirrored.Filled.Launch,
                                         contentDescription = null,
                                         tint = colors.accent,
                                         modifier = Modifier.size(19.dp)
@@ -920,7 +921,7 @@ private fun TimeoutAppPickerDialog(
                 .mapNotNull { ri ->
                     val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
                     if (pkg == selfPkg) return@mapNotNull null
-                    val label = ri.loadLabel(pm)?.toString()?.trim().orEmpty().ifBlank { pkg }
+                    val label = ri.loadLabel(pm).toString().trim().ifBlank { pkg }
                     val bmp = try {
                         ri.loadIcon(pm)?.toBitmap(width = 72, height = 72)?.asImageBitmap()
                     } catch (_: Exception) {

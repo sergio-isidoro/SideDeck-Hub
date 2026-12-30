@@ -334,6 +334,7 @@ fun ImageWidgetContent(widget: WidgetConfig, data: WidgetLiveData, callbacks: Wi
 }
 
 /** one picture (decoded beforehand into PictureCache, or here off the main thread); an animated GIF plays while [animate] */
+@Suppress("DEPRECATION")
 @Composable
 private fun MediaPicture(file: File?, fit: String, animate: Boolean) {
     val pic by produceState(file?.let { PictureCache.peek(it) }, file) {

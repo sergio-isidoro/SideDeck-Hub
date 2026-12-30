@@ -29,6 +29,12 @@ data class ReleaseInfo(
     val shaUrl: String?
 )
 
+data class FetchResult(
+    val release: ReleaseInfo?,
+    val etag: String?,
+    val notModified: Boolean = false
+)
+
 sealed class AppUpdateState {
     data object Idle : AppUpdateState()
     data object Checking : AppUpdateState()
@@ -65,13 +71,15 @@ class AppUpdater(private val appContext: Context) {
     companion object {
         const val REPO = "sergio-isidoro/SideDeck-Hub"
         const val RELEASES_LATEST_API = "https://api.github.com/repos/$REPO/releases/latest"
-        const val RELEASES_LIST_API = "https://api.github.com/repos/$REPO/releases?per_page=10"
+        const val RELEASES_LIST_API = "https://api.github.com/repos/$REPO/releases?per_page=20"
         const val RELEASES_HTML = "https://github.com/$REPO/releases"
         const val DOWNLOAD_PREFIX = "https://github.com/$REPO/releases/download/"
         const val CHECK_INTERVAL_MS = 12 * 3600_000L
 
         private val assetVersionRegex = Regex("(?<![0-9a-zA-Z])[vV]?(\\d+(?:\\.\\d+){1,3})(?![0-9])")
         private val assetExtRegex = Regex("\\.(apk|exe)$", RegexOption.IGNORE_CASE)
+        private val tagPcVersionRegex = Regex("(?<![0-9a-zA-Z])pc[-_]?[vV]?(\\d+(?:\\.\\d+){1,3})(?![0-9])", RegexOption.IGNORE_CASE)
+        private val tagAppVersionRegex = Regex("(?<![0-9a-zA-Z])app[-_]?[vV]?(\\d+(?:\\.\\d+){1,3})(?![0-9])", RegexOption.IGNORE_CASE)
 
         private val json = Json {
             ignoreUnknownKeys = true
@@ -83,9 +91,25 @@ class AppUpdater(private val appContext: Context) {
             return assetVersionRegex.find(stem)?.groupValues?.getOrNull(1)
         }
 
+        fun extractComponentVersionFromTag(tag: String, component: String): String? {
+            val regex = when (component.lowercase()) {
+                "pc" -> tagPcVersionRegex
+                "app" -> tagAppVersionRegex
+                else -> return null
+            }
+            return regex.find(tag)?.groupValues?.getOrNull(1)
+        }
+
+        fun resolveTagVersionForApp(tag: String): String {
+            val appVer = extractComponentVersionFromTag(tag, "app")
+            if (!appVer.isNullOrBlank()) return appVer
+            if (!extractComponentVersionFromTag(tag, "pc").isNullOrBlank()) return ""
+            return assetVersionRegex.find(tag)?.groupValues?.getOrNull(1).orEmpty()
+        }
+
         private fun parseReleaseObject(obj: JsonObject): ReleaseInfo {
             val tag = obj["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val tagVersion = tag.trimStart('v', 'V').trim()
+            val tagVersion = resolveTagVersionForApp(tag)
             val htmlUrl = obj["html_url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: RELEASES_HTML
             val notes = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty().trim().take(600)
 
@@ -111,6 +135,7 @@ class AppUpdater(private val appContext: Context) {
             var resolvedVersion = ""
             for (candidate in apkCandidates) {
                 val candidateVersion = extractVersionFromAssetName(candidate) ?: tagVersion
+                if (candidateVersion.isBlank()) continue
                 if (apkName == null || VersionComparator.isNewer(candidateVersion, resolvedVersion)) {
                     apkName = candidate
                     resolvedVersion = candidateVersion
@@ -136,6 +161,19 @@ class AppUpdater(private val appContext: Context) {
             return parseReleaseObject(obj)
         }
 
+        fun computeFileSha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buf = ByteArray(64 * 1024)
+            file.inputStream().use { input ->
+                while (true) {
+                    val read = input.read(buf)
+                    if (read < 0) break
+                    digest.update(buf, 0, read)
+                }
+            }
+            return digest.digest().joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+        }
+
         fun parseReleasesJson(rawJson: String): ReleaseInfo? {
             val el = json.parseToJsonElement(rawJson)
             val list = when (el) {
@@ -151,7 +189,7 @@ class AppUpdater(private val appContext: Context) {
                 if (draft || prerelease) continue
 
                 val info = parseReleaseObject(obj)
-                if (info.apkUrl.isNullOrBlank() || info.version.isBlank()) continue
+                if (info.apkUrl.isNullOrBlank() || info.shaUrl.isNullOrBlank() || info.version.isBlank()) continue
 
                 if (best == null || VersionComparator.isNewer(info.version, best.version)) {
                     best = info
@@ -169,20 +207,28 @@ class AppUpdater(private val appContext: Context) {
 
     private val userAgent = "SideDeckHub-Android/${BuildConfig.VERSION_NAME}"
 
-    fun fetchLatestRelease(): ReleaseInfo? {
-        val req = Request.Builder()
+    fun fetchLatestReleaseConditional(etag: String?): FetchResult {
+        val reqBuilder = Request.Builder()
             .url(RELEASES_LIST_API)
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", userAgent)
-            .build()
-        client.newCall(req).execute().use { resp ->
+        if (!etag.isNullOrBlank()) {
+            reqBuilder.header("If-None-Match", etag)
+        }
+        client.newCall(reqBuilder.build()).execute().use { resp ->
+            val respEtag = resp.header("ETag")
+            if (resp.code == 304) {
+                return FetchResult(release = null, etag = respEtag ?: etag, notModified = true)
+            }
             if (!resp.isSuccessful) {
                 throw IOException("HTTP ${resp.code}")
             }
             val body = resp.body?.string() ?: throw IOException("Empty response")
-            return parseReleasesJson(body)
+            return FetchResult(release = parseReleasesJson(body), etag = respEtag, notModified = false)
         }
     }
+
+    fun fetchLatestRelease(): ReleaseInfo? = fetchLatestReleaseConditional(null).release
 
     fun downloadAndVerifyApk(
         release: ReleaseInfo,
@@ -194,29 +240,27 @@ class AppUpdater(private val appContext: Context) {
             throw IOException("Unexpected APK download host")
         }
 
-        var expectedSha256: String? = null
-        val shaUrl = release.shaUrl
-        if (shaUrl != null) {
-            if (!shaUrl.startsWith(DOWNLOAD_PREFIX)) {
-                throw IOException("Unexpected checksum download host")
+        val shaUrl = release.shaUrl ?: throw IOException("Release missing SHA-256 checksum")
+        if (!shaUrl.startsWith(DOWNLOAD_PREFIX)) {
+            throw IOException("Unexpected checksum download host")
+        }
+        val expectedSha256: String
+        val shaReq = Request.Builder()
+            .url(shaUrl)
+            .header("User-Agent", userAgent)
+            .build()
+        client.newCall(shaReq).execute().use { resp ->
+            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} ($apkName.sha256)")
+            val token = resp.body?.string().orEmpty()
+                .trim()
+                .split(Regex("\\s+"))
+                .firstOrNull()
+                .orEmpty()
+                .uppercase()
+            if (token.length != 64 || !token.all { it in '0'..'9' || it in 'A'..'F' }) {
+                throw IOException("Invalid SHA-256 file")
             }
-            val shaReq = Request.Builder()
-                .url(shaUrl)
-                .header("User-Agent", userAgent)
-                .build()
-            client.newCall(shaReq).execute().use { resp ->
-                if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} ($apkName.sha256)")
-                val token = resp.body?.string().orEmpty()
-                    .trim()
-                    .split(Regex("\\s+"))
-                    .firstOrNull()
-                    .orEmpty()
-                    .uppercase()
-                if (token.length != 64 || !token.all { it in '0'..'9' || it in 'A'..'F' }) {
-                    throw IOException("Invalid SHA-256 file")
-                }
-                expectedSha256 = token
-            }
+            expectedSha256 = token
         }
 
         val updatesDir = File(appContext.cacheDir, "updates").apply { mkdirs() }
@@ -228,6 +272,13 @@ class AppUpdater(private val appContext: Context) {
         }
         val partFile = File(updatesDir, "$safeName.part")
         val finalFile = File(updatesDir, safeName)
+        if (finalFile.isFile) {
+            val cachedHash = try { computeFileSha256(finalFile) } catch (_: Exception) { "" }
+            if (cachedHash == expectedSha256) {
+                onProgress(1f)
+                return finalFile
+            }
+        }
         if (partFile.exists()) partFile.delete()
 
         val digest = MessageDigest.getInstance("SHA-256")
@@ -262,13 +313,10 @@ class AppUpdater(private val appContext: Context) {
                 }
             }
 
-            val want = expectedSha256
-            if (want != null) {
-                val actual = digest.digest().joinToString("") { "%02X".format(it.toInt() and 0xFF) }
-                if (actual != want) {
-                    partFile.delete()
-                    throw IOException("SHA-256 mismatch")
-                }
+            val actual = digest.digest().joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+            if (actual != expectedSha256) {
+                partFile.delete()
+                throw IOException("SHA-256 mismatch")
             }
 
             if (finalFile.exists()) finalFile.delete()

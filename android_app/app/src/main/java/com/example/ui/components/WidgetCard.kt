@@ -166,6 +166,18 @@ fun shouldShowWidgetHeader(
         WidgetType.RECENT -> 24f
         WidgetType.SWITCHER -> if (metrics.isCompact) 48f else 90f
         WidgetType.FOOTBALL -> 60f
+        WidgetType.MIXER -> 48f
+        WidgetType.FPS -> 44f
+        WidgetType.OBS -> 56f
+        WidgetType.BATTERIES -> 36f
+        WidgetType.PRIVACY -> 44f
+        WidgetType.HA -> 44f
+        WidgetType.DEV -> 36f
+        WidgetType.NOTES -> 36f
+        WidgetType.WORLDCLOCK -> 36f
+        WidgetType.FEED -> 36f
+        WidgetType.TICKER -> 36f
+        WidgetType.POWER -> 44f
         WidgetType.BUTTON -> 0f
     }
     return bodyUnderHeader >= minBodyDp

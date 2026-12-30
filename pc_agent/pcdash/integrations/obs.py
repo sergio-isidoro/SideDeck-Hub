@@ -121,15 +121,59 @@ class ObsWorker(Worker):
 
     def idle(self):
         self.hub.remove("obs.")
+        self.hub.set_info("obs", None)
 
     def tick(self):
         self.period = 3.0
         c = client(self.config)
-        rec = c.request("GetRecordStatus").get("outputActive")
-        stream = c.request("GetStreamStatus").get("outputActive")
+        rec_st = c.request("GetRecordStatus")
+        stream_st = c.request("GetStreamStatus")
+        rec = bool(rec_st.get("outputActive"))
+        stream = bool(stream_st.get("outputActive"))
         self.hub.set_value("obs.recording", 1 if rec else 0, "o.recording", "bool", "System", "OBS")
         self.hub.set_value("obs.streaming", 1 if stream else 0, "o.streaming", "bool", "System", "OBS")
 
+        scene = ""
+        scenes = []
+        try:
+            sl = c.request("GetSceneList")
+            scene = str(sl.get("currentProgramSceneName") or "")
+            scenes = [str(s.get("sceneName") or "") for s in (sl.get("scenes") or []) if s.get("sceneName")][:12]
+        except Exception:  # noqa: BLE001
+            pass
+
+        inputs = []
+        try:
+            il = c.request("GetInputList")
+            for inp in (il.get("inputs") or []):
+                name = str(inp.get("inputName") or "")
+                kind = str(inp.get("inputKind") or "").lower()
+                if not name:
+                    continue
+                if kind and not any(k in kind for k in ("audio", "wasapi", "mic", "capture", "media")):
+                    continue
+                try:
+                    m = c.request("GetInputMute", {"inputName": name})
+                    inputs.append({"name": name, "muted": bool(m.get("inputMuted"))})
+                except Exception:  # noqa: BLE001
+                    continue
+                if len(inputs) >= 8:
+                    break
+        except Exception:  # noqa: BLE001
+            pass
+
+        self.hub.set_info("obs", {
+            "connected": True,
+            "recording": rec,
+            "recTime": str(rec_st.get("outputTimecode") or "").split(".")[0],
+            "streaming": stream,
+            "streamTime": str(stream_st.get("outputTimecode") or "").split(".")[0],
+            "scene": scene,
+            "scenes": scenes,
+            "inputs": inputs,
+        })
+
     def failed(self, error):
         self.hub.remove("obs.")
+        self.hub.set_info("obs", None)
         self.period = 15.0      # OBS closed: ask less often

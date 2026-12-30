@@ -149,6 +149,9 @@ object ModeJsonCodec {
         if (w.sensorColors.isNotEmpty()) put("sensorColors", buildJsonObject {
             w.sensorColors.forEach { (id, c) -> put(id, c) }
         })
+        if (w.cfg.isNotEmpty()) put("cfg", buildJsonObject {
+            w.cfg.forEach { (k, v) -> put(k, v) }
+        })
         w.img?.let { g ->
             put("img", buildJsonObject {
                 put("ids", buildJsonArray { g.ids.forEach { add(JsonPrimitive(it)) } })
@@ -303,6 +306,10 @@ object ModeJsonCodec {
         val sensorColors = (obj["sensorColors"] as? JsonObject)?.mapNotNull { (id, v) ->
             (v as? JsonPrimitive)?.intOrNull?.takeIf { it in 0..14 }?.let { id to it }
         }?.toMap().orEmpty()
+        val cfg = (obj["cfg"] as? JsonObject)?.mapNotNull { (k, v) ->
+            val pv = (v as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            k to pv
+        }?.toMap().orEmpty()
         val img = (obj["img"] as? JsonObject)?.let { g ->
             ImageConfig(
                 ids = (g["ids"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf { s -> MEDIA_ID.matches(s) } }.orEmpty(),
@@ -343,7 +350,8 @@ object ModeJsonCodec {
                 fbTab = (obj["fb"] as? JsonObject)?.get("tab")?.jsonPrimitive?.contentOrNull?.takeIf { it in FB_TABS } ?: if (type == WidgetType.FOOTBALL) "game" else null,
                 recShow = (obj["rec"] as? JsonObject)?.get("show")?.jsonPrimitive?.contentOrNull?.takeIf { it in setOf("all", "folders", "apps", "files") }
                     ?: if (type == WidgetType.RECENT) "all" else null,
-                pomo = pomo
+                pomo = pomo,
+                cfg = cfg
             )
         )
     }

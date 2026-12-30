@@ -181,6 +181,8 @@ const FIT_DROP = {
   REMINDER: ['.rm-add', '.wh'], IMAGE: [], EMPTY: ['.chk-add', '.wh'],
   MONTH: ['.wh', '.mo-h'], TIMER: ['.pomo-l', '.wh', '.pomo-b'], QUEUE: ['.q-btns', '.wh', '.q-now .art', '.q-k'],
   CLIPBOARD: ['.clip-send', '.wh'], RECENT: ['.wh'], SWITCHER: ['.swt-t', '.wh'], FOOTBALL: ['.wh'],
+  MIXER: ['.wh'], FPS: ['.fps-g', '.wh'], OBS: ['.obs-aud', '.wh'], BATTERIES: ['.wh'], PRIVACY: ['.prv-b', '.wh'],
+  HA: ['.wh'], DEV: ['.wh'], NOTES: ['.nt-ft', '.wh'], WORLDCLOCK: ['.wh'], FEED: ['.wh'], TICKER: ['.wh'], POWER: ['.wh'],
 };
 function fitBottom(el, w) {
   // measured inside the card's body, whose zoom (--k) the list shares: each box's visible height scaled
@@ -818,6 +820,12 @@ function widgetSensors(w, ctx) {
     case 'NETWORK': for (const id of ctx.catalog.keys()) if (/^net\..+\.(down|up)$/.test(id)) out.add(id); out.add('ping.internet'); break;
     case 'STORAGE': for (const id of f().volumes) { const b = id.slice(0, -5); out.add(id); out.add(b + '.used'); out.add(b + '.total'); } break;
     case 'MEDIA': out.add('audio.volume'); out.add('audio.mute'); break;
+    case 'FPS': ['fps.fps', 'fps.low1', 'fps.frametime'].forEach(id => out.add(id)); break;
+    case 'BATTERIES':
+      ['bat.level', 'bat.plugged', 'bat.time'].forEach(id => out.add(id));
+      for (const id of ctx.catalog.keys()) if (/^bt\..+\.battery$/.test(id)) out.add(id);
+      break;
+    case 'PRIVACY': ['privacy.camera', 'privacy.mic', 'audio.mic_mute', 'session.locked'].forEach(id => out.add(id)); break;
   }
   for (const id of w.actions || []) { const a = ctx.action(id); if (a && a.state) out.add(a.state); }
   return out;

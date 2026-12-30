@@ -16,8 +16,8 @@ android {
     applicationId = "io.github.sergioisidoro.sidedeckhub"
     minSdk = 24
     targetSdk = 36
-    versionCode = 232   // (only goes up: the numbering restarted at 1.0.0, after 2.3.0)
-    versionName = "1.1.0"
+    versionCode = 233   // (only goes up: the numbering restarted at 1.0.0, after 2.3.0)
+    versionName = "1.1.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -82,7 +82,7 @@ android {
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
-// Mirror the latest built APK into dist/ without changing Gradle's standard build outputs
+// Mirror the latest built APK into release/ without changing Gradle's standard build outputs
 abstract class CopyApkToDistTask : DefaultTask() {
   @get:InputDirectory
   @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -100,24 +100,34 @@ abstract class CopyApkToDistTask : DefaultTask() {
     val dest = outputApk.get().asFile
     val outDir = dest.parentFile
     outDir.mkdirs()
-    outDir.listFiles { f -> f.isFile && f.name.startsWith("SideDeck_Hub_V") && f.name.endsWith(".apk") && f != dest }
-      ?.forEach { it.delete() }
+    outDir.listFiles { f ->
+      f.isFile &&
+        f.name.startsWith("SideDeck_Hub_V") &&
+        (f.name.endsWith(".apk") || f.name.endsWith(".apk.sha256")) &&
+        f != dest &&
+        f.name != "${dest.name}.sha256"
+    }?.forEach { it.delete() }
     srcApk.copyTo(dest, overwrite = true)
     logger.lifecycle("Copied latest APK -> ${dest.path} (${dest.length()} bytes)")
   }
 }
 
-val distApkFileName = "SideDeck_Hub_V${android.defaultConfig.versionName ?: "1.1.0"}.apk"
-val distApkTarget = rootProject.layout.projectDirectory.file("dist/$distApkFileName")
+val repoRootDir = if (rootProject.projectDir.name == "android_app") {
+  rootProject.projectDir.parentFile
+} else {
+  rootProject.projectDir
+}
+val distApkFileName = "SideDeck_Hub_V${android.defaultConfig.versionName ?: "1.1.1"}.apk"
+val distApkTarget = repoRootDir.resolve("release/$distApkFileName")
 
 val copyDebugApkToDist = tasks.register<CopyApkToDistTask>("copyDebugApkToDist") {
   apkDir.set(layout.buildDirectory.dir("outputs/apk/debug"))
-  outputApk.set(distApkTarget)
+  outputApk.set(layout.file(provider { distApkTarget }))
 }
 
 val copyReleaseApkToDist = tasks.register<CopyApkToDistTask>("copyReleaseApkToDist") {
   apkDir.set(layout.buildDirectory.dir("outputs/apk/release"))
-  outputApk.set(distApkTarget)
+  outputApk.set(layout.file(provider { distApkTarget }))
 }
 
 tasks.configureEach {

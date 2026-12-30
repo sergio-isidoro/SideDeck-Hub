@@ -134,4 +134,81 @@ def run_demo_info(hub, stop):
     hub.set_info("football", demo_block())
     hub.set_info("queue", {"items": [{"title": s[0], "artist": s[1], "app": "Spotify", "t": ms - (k + 1) * 200_000}
                                      for k, s in enumerate(songs[1:4])]})
+    # Demo blocks for the 12 extra widgets
+    hub.set_info("mixer", {
+        "master": {"vol": 68, "muted": False},
+        "sessions": [
+            {"name": "Spotify", "vol": 72, "muted": False},
+            {"name": "Discord", "vol": 85, "muted": False},
+            {"name": "chrome", "vol": 50, "muted": True},
+            {"name": "Cyberpunk2077", "vol": 90, "muted": False},
+        ],
+    })
+    hub.set_info("obs", {
+        "connected": True,
+        "recording": True,
+        "recTime": "00:14:32",
+        "streaming": True,
+        "streamTime": "01:08:15",
+        "scene": "Gaming",
+        "scenes": ["Starting Soon", "Gaming", "Just Chatting", "BRB"],
+        "inputs": [
+            {"name": "Mic/Aux", "muted": False},
+            {"name": "Desktop Audio", "muted": False},
+            {"name": "Discord", "muted": True},
+        ],
+    })
+    hub.set_info("ha", {
+        "entities": [
+            {"id": "light.office", "name": "Office Light", "state": "on", "on": True, "unit": "", "domain": "light", "brightness": 80},
+            {"id": "switch.desk_lamp", "name": "Desk Lamp", "state": "off", "on": False, "unit": "", "domain": "switch", "brightness": None},
+            {"id": "sensor.office_temp", "name": "Office Temp", "state": "22.4", "on": None, "unit": "°C", "domain": "sensor", "brightness": None},
+            {"id": "switch.air_purifier", "name": "Air Purifier", "state": "on", "on": True, "unit": "", "domain": "switch", "brightness": None},
+        ]
+    })
+    hub.set_info("dev", {
+        "repos": [
+            {"name": "SideDeck", "path": "C:/Projects/SideDeck", "branch": "main", "dirty": 2, "ok": True},
+            {"name": "web-app", "path": "C:/Projects/web-app", "branch": "feat/ui", "dirty": 0, "ok": True},
+        ],
+        "ports": [
+            {"port": 3000, "label": "Frontend", "up": True, "url": "http://localhost:3000"},
+            {"port": 8080, "label": "API", "up": True, "url": "http://localhost:8080"},
+            {"port": 5432, "label": "Postgres", "up": False, "url": "http://localhost:5432"},
+        ],
+        "docker": [
+            {"name": "redis", "state": "running", "status": "Up 3 hours"},
+            {"name": "postgres", "state": "exited", "status": "Exited (0) 2 hours ago"},
+        ],
+    })
+    hub.set_info("notes", {
+        "file": "notes.md",
+        "text": "- Review PR #12\n- Test MIXER & OBS widgets\n- Bump release tag",
+        "updated": ms - 120_000,
+    })
+    hub.set_info("feed", {
+        "items": [
+            {"title": "SideDeck Hub adds 12 new widgets", "link": "https://github.com/sergio-isidoro/SideDeck-Hub/releases", "source": "GitHub", "date": "2026-12-30"},
+            {"title": "PresentMon 2.6 improves 1% low accuracy", "link": "https://github.com/GameTechDev/PresentMon", "source": "Intel", "date": "2026-12-28"},
+            {"title": "Python 3.12 performance notes", "link": "https://www.python.org/", "source": "Python", "date": "2026-12-26"},
+        ]
+    })
+    hub.set_info("ticker", {
+        "items": [
+            {"symbol": "BTC", "label": "BTC/USD", "price": 94250.0, "change": 2.45, "currency": "USD"},
+            {"symbol": "ETH", "label": "ETH/USD", "price": 3480.5, "change": -0.82, "currency": "USD"},
+            {"symbol": "EUR/USD", "label": "EUR/USD", "price": 1.0842, "change": None, "currency": "USD"},
+        ],
+        "t": ms,
+    })
+    hub.set_value("fps.low1", 96, "1% Low FPS", "FPS", "GPU", "PresentMon", 0, None)
+    hub.set_value("fps.frametime", 6.9, "Frame Time", "ms", "GPU", "PresentMon", 0, None)
+    hub.set_value("bat.level", 78, "Battery", "%", "System", "Battery", 0, 100)
+    hub.set_value("bat.plugged", 1, "Plugged", "bool", "System", "Battery", 0, 1)
+    hub.set_value("bt.demo1.battery", 64, "MX Master 3S", "%", "System", "Bluetooth", 0, 100)
+    hub.set_value("bt.demo2.battery", 18, "G Pro X Headset", "%", "System", "Bluetooth", 0, 100)
+    hub.set_value("privacy.camera", 1, "Camera in use", "bool", "System", "Privacy", 0, 1)
+    hub.set_value("privacy.mic", 1, "Microphone in use", "bool", "System", "Privacy", 0, 1)
+    hub.set_value("audio.mic_mute", 0, "Mic muted", "bool", "System", "Audio", 0, 1)
+    hub.set_value("session.locked", 0, "Screen locked", "bool", "System", "Session", 0, 1)
     threading.Thread(target=loop, name="demo-info", daemon=True).start()

@@ -57,13 +57,17 @@ class Agent:
                          ("homeassistant", "HomeAssistantWorker"), ("obs", "ObsWorker"),
                          ("ai_usage", "AiUsageWorker"), ("updates", "UpdateWorker"), ("steam", "SteamWorker"),
                          ("pcinfo", "ClipboardWorker"), ("pcinfo", "RecentWorker"), ("pcinfo", "DesktopWorker"),
-                         ("football", "FootballWorker")):
+                         ("football", "FootballWorker"),
+                         ("extra_widgets", "MixerWorker"), ("extra_widgets", "DevWorker"),
+                         ("extra_widgets", "NotesWorker"), ("extra_widgets", "FeedWorker"),
+                         ("extra_widgets", "TickerWorker")):
             try:
                 module = __import__(f"pcdash.integrations.{mod}", fromlist=[cls])
                 kw = {"on_new": lambda latest: self.on_update and self.on_update(latest)} if mod == "updates" else {}
                 self.workers.append(getattr(module, cls)(self.config, self.hub, **kw))
             except Exception as e:  # noqa: BLE001 - e.g. the Windows media packages are missing
                 log.warning("Integration %s unavailable: %s", mod, e)
+        self.actions.workers = self.workers
 
     def integrations_changed(self):
         """Settings saved: restart the local API and refresh every source now."""

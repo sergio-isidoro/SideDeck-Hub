@@ -31,7 +31,19 @@ enum class WidgetType(val wireName: String, val category: WidgetCategory) {
     CHECKLIST("CHECKLIST", WidgetCategory.TOOLS),
     REMINDER("REMINDER", WidgetCategory.TOOLS),
     IMAGE("IMAGE", WidgetCategory.TOOLS),
-    EMPTY("EMPTY", WidgetCategory.TOOLS);
+    EMPTY("EMPTY", WidgetCategory.TOOLS),
+    MIXER("MIXER", WidgetCategory.CONTROL),
+    FPS("FPS", WidgetCategory.SENSORS),
+    OBS("OBS", WidgetCategory.CONTROL),
+    BATTERIES("BATTERIES", WidgetCategory.SENSORS),
+    PRIVACY("PRIVACY", WidgetCategory.TOOLS),
+    HA("HA", WidgetCategory.CONTROL),
+    DEV("DEV", WidgetCategory.TOOLS),
+    NOTES("NOTES", WidgetCategory.TOOLS),
+    WORLDCLOCK("WORLDCLOCK", WidgetCategory.INFORMATION),
+    FEED("FEED", WidgetCategory.INFORMATION),
+    TICKER("TICKER", WidgetCategory.INFORMATION),
+    POWER("POWER", WidgetCategory.CONTROL);
 
     companion object {
         fun fromWire(name: String): WidgetType? =
@@ -125,7 +137,9 @@ data class WidgetConfig(
     val recShow: String? = null,
     /** FOOTBALL: the tabs shown ("game", "today", "table", "next") and the one it opens on */
     val fbTabs: List<String>? = null,
-    val fbTab: String? = null
+    val fbTab: String? = null,
+    /** Generic per-widget editor options shared with PC/web (MIXER, FPS, OBS, BATTERIES, PRIVACY, HA, DEV, NOTES, WORLDCLOCK, FEED, TICKER, POWER) */
+    val cfg: Map<String, String> = emptyMap()
 ) {
     fun effectiveWorkMin(): Int = (pomo?.work ?: work ?: 25).coerceIn(1, 180)
     fun effectiveBreakMin(): Int = (pomo?.brk ?: brk ?: 5).coerceIn(1, 60)

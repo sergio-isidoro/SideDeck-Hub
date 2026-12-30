@@ -21,7 +21,7 @@ from pystray._util import win32 as tray_win32
 
 from . import bundled, i18n, installer, winapps, winutil
 from .agent import Agent
-from .config import APP_VERSION, CONFIG_DIR, QUIT_FLAG, SERVICE_UUID, display_host
+from .config import APP_VERSION, CONFIG_DIR, MIN_APP_VERSION, PROTOCOL_VERSION, QUIT_FLAG, SERVICE_UUID, display_host
 from .i18n import t
 from .icon import make_icon
 from .server import list_com_ports
@@ -31,7 +31,9 @@ INTEGRATION_KEYS = ("media_info", "weather_place", "weather_units", "calendar_ur
                     "obs_enabled", "obs_url", "obs_password", "ai_usage", "api_enabled", "api_port", "claude_ask",
                     "claude_ask_timeout", "update_check", "steam_info", "history", "clip_share", "recent_share",
                     "football_league", "football_team", "football_alerts", "football_team_src",
-                    "football_team_name", "football_source", "football_key", "football_crests")
+                    "football_team_name", "football_source", "football_key", "football_crests",
+                    "mixer_enabled", "dev_enabled", "dev_repos", "dev_ports", "dev_docker",
+                    "notes_enabled", "notes_path", "feed_urls", "ticker_items", "ticker_currency")
 
 log = logging.getLogger(__name__)
 
@@ -177,6 +179,14 @@ class Api:
     def __init__(self, app):
         self._app = app
 
+    def _update_dl_snapshot(self):
+        with self._app._update_dl_lock:
+            return dict(self._app.update_dl)
+
+    def _set_update_dl(self, **kw):
+        with self._app._update_dl_lock:
+            self._app.update_dl.update(kw)
+
     # ---------------------------------------------------------------- status
     def state(self):
         a = self._app
@@ -185,6 +195,7 @@ class Api:
             "version": APP_VERSION, "admin": winutil.is_admin(), "pawnio": a.pawnio, "lang": i18n.lang(),
             "ready": ag is not None, "install": installer.info(), "uuid": SERVICE_UUID, "setup_only": a.setup_only,
             "pending": [], "sessions": [], "bt": {}, "web": {}, "live": {}, "gpu": {},
+            "update_dl": self._update_dl_snapshot(),
         }
         if ag is None:
             return out
@@ -463,7 +474,7 @@ class Api:
         before = {k: c[k] for k in restart_keys}
         before_int = {k: c[k] for k in INTEGRATION_KEYS}
         for k, v in values.items():
-            if k in ("calendar_urls", "ha_entities"):
+            if k in ("calendar_urls", "ha_entities", "dev_repos", "dev_ports", "feed_urls", "ticker_items"):
                 v = [x.strip() for x in (v.splitlines() if isinstance(v, str) else v or []) if x.strip()]
             if k in ("api_port", "claude_ask_timeout"):
                 v = max(1, int(v))
@@ -657,20 +668,43 @@ class Api:
                 "calendar": len((info.get("calendar") or {}).get("events") or []) if "calendar" in info else None,
                 "ha": len([s for s in ag.hub.sensors if s.startswith("ha.")]),
                 "obs": "obs.recording" in ag.hub.sensors, "ai": len(ai.get("sessions") or []) if ai else None,
+                "mixer": len((info.get("mixer") or {}).get("sessions") or []),
+                "feed": len((info.get("feed") or {}).get("items") or []),
+                "ticker": len((info.get("ticker") or {}).get("items") or []),
                 "workers": [w.name for w in ag.workers]}
 
     def update_install(self):
-        """Downloads the new version from GitHub, checks its SHA-256 and opens its installer."""
+        """Downloads the new version from GitHub in the background with progress, verifies SHA-256 and opens its installer."""
         from .integrations import updates
         latest = self._app.config["update_latest"] or {}
         if not latest.get("newer"):
             return {"ok": False, "msg": "—"}
-        try:
-            updates.install(latest)
-            return {"ok": True, "msg": t("u.started")}
-        except Exception as e:  # noqa: BLE001
-            log.warning("Update failed: %s", e)
-            return {"ok": False, "msg": str(e), "url": latest.get("url")}
+        cur = self._update_dl_snapshot()
+        if cur.get("state") == "downloading":
+            return {"ok": True, "started": True, "msg": t("u.downloading")}
+        ver = str(latest.get("version") or "")
+        self._set_update_dl(state="downloading", progress=0.0, msg=t("u.downloading"), version=ver)
+
+        def _worker():
+            last_pct = -1
+
+            def _on_progress(frac):
+                nonlocal last_pct
+                p = max(0.0, min(1.0, float(frac)))
+                pct = int(round(p * 100))
+                if pct != last_pct:
+                    last_pct = pct
+                    self._set_update_dl(progress=p)
+
+            try:
+                updates.install(latest, on_progress=_on_progress)
+                self._set_update_dl(state="done", progress=1.0, msg=t("u.started"))
+            except Exception as e:  # noqa: BLE001
+                log.warning("Update failed: %s", e)
+                self._set_update_dl(state="error", progress=0.0, msg=str(e))
+
+        threading.Thread(target=_worker, name="update-download", daemon=True).start()
+        return {"ok": True, "started": True, "msg": t("u.downloading")}
 
     # ---------------------------------------------------------------- alerts
     def alerts(self):
@@ -957,6 +991,81 @@ class Api:
             return {"ok": False, "msg": t("ab.check_failed")}
         return {"ok": True, "update": ag.config["update_latest"] or None}
 
+    def diagnostics_report(self):
+        """Builds an anonymous plain-text diagnostic summary for troubleshooting."""
+        import platform
+        ag = self._app.agent
+        cfg = ag.config if ag else self._app.config
+        inst = installer.info()
+        win = platform.win32_ver()
+        build = (win[1] or "").split(".")
+        os_name = "Windows 11" if len(build) > 2 and build[2].isdigit() and int(build[2]) >= 22000 else f"Windows {win[0]}"
+        os_str = f"{os_name} ({win[1]})" if win[1] else os_name
+        mode = "installed" if inst.get("running_installed") else ("portable" if inst.get("frozen") else "source")
+
+        home = os.path.expanduser("~")
+        username = os.path.basename(home) if home else ""
+
+        def _redact(text):
+            s = str(text or "")
+            if home:
+                s = re.sub(re.escape(home), "%USERPROFILE%", s, flags=re.IGNORECASE)
+            if username and len(username) >= 3:
+                s = re.sub(r"\\Users\\" + re.escape(username) + r"(?=\\|$)", r"\\Users\\<user>", s, flags=re.IGNORECASE)
+            return s
+
+        lines = [
+            f"SideDeck Hub PC Agent {APP_VERSION} (protocol v{PROTOCOL_VERSION}, min_app={MIN_APP_VERSION})",
+            f"OS: {os_str}",
+            f"Python: {platform.python_version()}",
+            f"Admin: {'Yes' if winutil.is_admin() else 'No'}",
+            f"Run mode: {mode}",
+            f"Drivers: PawnIO={'OK' if inst.get('pawnio') else 'Missing'}, PresentMon={'OK' if inst.get('presentmon') else 'Missing'}",
+        ]
+
+        if ag is not None:
+            srv = ag.server
+            bt = srv.status(srv.bt)
+            wb = srv.status(srv.web)
+            lines.append(
+                f"Transports: BT enabled={bool(cfg['bt_enabled'])} mode={cfg['transport']} state={bt.get('state', '?')}; "
+                f"Web enabled={bool(cfg['web_enabled'])} port={cfg['web_port']} https={bool(cfg['web_https'])} state={wb.get('state', '?')}"
+            )
+            sessions = list(srv.sessions)
+            lines.append(f"Connected clients: {len(sessions)}")
+            for s in sessions:
+                info = s.info()
+                compat = f" compat={info.get('compat_warning')}" if info.get("compat_warning") else ""
+                lines.append(f"  - via={info.get('transport')} proto=v{info.get('proto')} app={info.get('app_version') or '?'}{compat}")
+
+            catalog = list(ag.collector.catalog)
+            cats = collections.Counter(s.cat for s in catalog)
+            groups = sorted({s.group for s in catalog if s.group})
+            lines.append(f"Sensors: {len(catalog)} total ({dict(sorted(cats.items()))})")
+            if groups:
+                lines.append(f"Hardware groups ({len(groups)}): {', '.join(groups[:25])}")
+            notes = list(ag.collector.notes or [])
+            if notes:
+                lines.append("Collector notes:")
+                for n in notes[:15]:
+                    lines.append(f"  - {_redact(n)}")
+        else:
+            lines.append("Agent: not ready")
+
+        warn_lines = [
+            f"[{lvl}] {_redact(txt)}"
+            for _, lvl, txt in list(self._app.logbuf.lines)
+            if str(lvl).upper() in ("WARNING", "WARN", "ERROR", "CRITICAL")
+        ][-15:]
+        if warn_lines:
+            lines.append("Recent warnings/errors:")
+            for wl in warn_lines:
+                lines.append(f"  {wl}")
+        else:
+            lines.append("Recent warnings/errors: none")
+
+        return {"ok": True, "text": "\n".join(lines)}
+
     def open_url(self, url):
         if str(url).startswith("https://github.com/") or str(url) in ("https://open-meteo.com/",) + CALENDAR_HELP:
             os.startfile(url)
@@ -1176,6 +1285,8 @@ class DesktopApp:
         logging.getLogger().addHandler(self.logbuf)
         self.logbuf.set_enabled(config["log_enabled"])
         self.pawnio = winutil.pawnio_installed()
+        self._update_dl_lock = threading.Lock()
+        self.update_dl = {"state": "idle", "progress": 0.0, "msg": "", "version": ""}
         self.view_ids = list(OVERVIEW_IDS)
         self.gpu_ids = {}
         self._view = "overview"

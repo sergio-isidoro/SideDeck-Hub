@@ -152,6 +152,7 @@ class ActionEngine:
         self.config = config
         self.on_change = on_change
         self.on_delete = on_delete
+        self.workers = ()
         self._q = queue.Queue()
         threading.Thread(target=self._worker, name="actions", daemon=True).start()
 
@@ -328,6 +329,9 @@ class ActionEngine:
                     log.info("Clipboard: text received from device (%d chars)", len(str(value or "")))
                     return True, t("a.clip_sent")
                 return True, t("a.opened", name=pcinfo.open_recent(value))
+            if action_id in ("pc.mixer_vol", "pc.mixer_mute", "pc.obs_cmd", "pc.ha_toggle",
+                             "pc.ha_set", "pc.notes_save", "pc.open_url", "pc.open_path"):
+                return self._run_widget_request(action_id, value)
             if action_id in BUILTINS:
                 res = BUILTINS[action_id][6](value)
                 log.info("Action %s%s", action_id, f" ({value})" if value is not None else "")
@@ -341,6 +345,66 @@ class ActionEngine:
         except Exception as e:  # noqa: BLE001
             log.warning("Action %s failed: %s", action_id, e)
             return False, str(e)
+
+    def _wake_worker(self, name):
+        for w in getattr(self, "workers", ()) or ():
+            if getattr(w, "name", "") == name:
+                try:
+                    w.wake()
+                except Exception:  # noqa: BLE001
+                    pass
+
+    def _run_widget_request(self, action_id, value=None):
+        from ..integrations import extra_widgets, homeassistant, obs
+        raw = "" if value is None else str(value)
+        if action_id == "pc.mixer_vol":
+            app_name, _, pct_s = raw.partition("|")
+            pct = extra_widgets.set_app_volume(app_name, float(pct_s))
+            self._wake_worker("mixer")
+            return True, f"{app_name}: {pct}%"
+        if action_id == "pc.mixer_mute":
+            muted = extra_widgets.toggle_app_mute(raw)
+            self._wake_worker("mixer")
+            return True, f"{raw}: {'muted' if muted else 'unmuted'}"
+        if action_id == "pc.obs_cmd":
+            cmd, _, arg = raw.partition("|")
+            obs_arg = f"{cmd} {arg}".strip() if arg else cmd.strip()
+            obs.run_step(self.config, obs_arg)
+            self._wake_worker("obs")
+            return True, f"OBS: {obs_arg}"
+        if action_id == "pc.ha_toggle":
+            ent = raw.strip()
+            allowed = {e.strip() for e in (self.config["ha_entities"] or []) if str(e).strip()}
+            if ent not in allowed:
+                raise ValueError(f"entity not configured: {ent}")
+            homeassistant.call_service(self.config, "homeassistant.toggle", entity=ent)
+            self._wake_worker("homeassistant")
+            return True, f"HA: {ent}"
+        if action_id == "pc.ha_set":
+            ent, _, pct_s = raw.partition("|")
+            ent = ent.strip()
+            allowed = {e.strip() for e in (self.config["ha_entities"] or []) if str(e).strip()}
+            if ent not in allowed:
+                raise ValueError(f"entity not configured: {ent}")
+            pct = max(0, min(100, int(round(float(pct_s)))))
+            domain = ent.split(".", 1)[0].lower() if "." in ent else "light"
+            if domain == "light":
+                homeassistant.call_service(self.config, "light.turn_on", entity=ent, extra={"brightness_pct": pct})
+            else:
+                homeassistant.call_service(self.config, "homeassistant.toggle", entity=ent)
+            self._wake_worker("homeassistant")
+            return True, f"HA: {ent} {pct}%"
+        if action_id == "pc.notes_save":
+            extra_widgets.write_notes(self.config, raw)
+            self._wake_worker("notes")
+            return True, "Notes saved"
+        if action_id == "pc.open_url":
+            extra_widgets.open_allowed_url(self.config, raw)
+            return True, raw
+        if action_id == "pc.open_path":
+            extra_widgets.open_allowed_path(self.config, raw)
+            return True, raw
+        return False, t("a.unknown_action", id=action_id)
 
     @staticmethod
     def _steps(script):

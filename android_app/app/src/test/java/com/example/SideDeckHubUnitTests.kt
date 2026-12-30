@@ -22,6 +22,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.File
 import java.math.BigInteger
 import java.security.KeyPairGenerator
 import java.security.Principal
@@ -976,26 +977,35 @@ two"}]}]""")[0].widgets
         assertEquals("SideDeck_Hub_V1.1.0.apk", parsedMismatch.apkName)
         assertFalse(VersionComparator.isNewer(parsedMismatch.version, "1.1.0"))
 
-        // Releases list skips PC-only, draft, and prerelease entries and picks the highest published APK
+        // Releases list skips PC-only, missing-sha256, draft, and prerelease entries and picks the highest published APK
         val releasesListJson = """
             [
               {
                 "tag_name": "v2.0.0",
                 "draft": true,
                 "assets": [
-                  {"name": "SideDeck_Hub_V2.0.0.apk", "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v2.0.0/SideDeck_Hub_V2.0.0.apk"}
+                  {"name": "SideDeck_Hub_V2.0.0.apk", "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v2.0.0/SideDeck_Hub_V2.0.0.apk"},
+                  {"name": "SideDeck_Hub_V2.0.0.apk.sha256", "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v2.0.0/SideDeck_Hub_V2.0.0.apk.sha256"}
+                ]
+              },
+              {
+                "tag_name": "v1.5.0",
+                "assets": [
+                  {"name": "SideDeck_Hub_V1.5.0.apk", "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.5.0/SideDeck_Hub_V1.5.0.apk"}
                 ]
               },
               {
                 "tag_name": "v1.4.0",
                 "assets": [
-                  {"name": "SideDeck_Hub_V1.4.0.exe", "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.4.0/SideDeck_Hub_V1.4.0.exe"}
+                  {"name": "SideDeck_Hub_V1.4.0.exe", "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.4.0/SideDeck_Hub_V1.4.0.exe"},
+                  {"name": "SideDeck_Hub_V1.4.0.exe.sha256", "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.4.0/SideDeck_Hub_V1.4.0.exe.sha256"}
                 ]
               },
               {
                 "tag_name": "v1.2.0",
                 "assets": [
-                  {"name": "SideDeck_Hub_V1.2.0.apk", "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.2.0/SideDeck_Hub_V1.2.0.apk"}
+                  {"name": "SideDeck_Hub_V1.2.0.apk", "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.2.0/SideDeck_Hub_V1.2.0.apk"},
+                  {"name": "SideDeck_Hub_V1.2.0.apk.sha256", "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.2.0/SideDeck_Hub_V1.2.0.apk.sha256"}
                 ]
               }
             ]
@@ -1004,12 +1014,209 @@ two"}]}]""")[0].widgets
         assertNotNull(picked)
         assertEquals("1.2.0", picked!!.version)
         assertEquals("SideDeck_Hub_V1.2.0.apk", picked.apkName)
+        assertNotNull(picked.shaUrl)
+
+        // computeFileSha256 computes uppercase 64-char hex digest for APK cache reuse
+        val tmp = File.createTempFile("sidedeck-sha-test", ".bin")
+        try {
+            tmp.writeText("abc")
+            assertEquals(
+                "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD",
+                AppUpdater.computeFileSha256(tmp)
+            )
+        } finally {
+            tmp.delete()
+        }
 
         // Update strings exist for all supported languages and hold prompt updated to 1s
         for (l in listOf(null, "en", "pt", "es", "fr", "de", "it")) {
             val st = com.example.i18n.StringsCatalog.forLang(l)
             assertTrue(st.updTitle.isNotBlank() && st.updInstall.isNotBlank() && st.updCheckNow.isNotBlank())
             assertTrue(st.fullscreenHint.contains("1s"))
+        }
+    }
+
+    @Test
+    fun appUpdater_parsesCombinedPcAppTags() {
+        assertEquals("1.1.1", AppUpdater.extractComponentVersionFromTag("pc-1.1.1-app-1.1.0", "pc"))
+        assertEquals("1.1.0", AppUpdater.extractComponentVersionFromTag("pc-1.1.1-app-1.1.0", "app"))
+        assertEquals("1.1.1", AppUpdater.extractComponentVersionFromTag("pc-v1.1.1_app-v1.2.0", "pc"))
+        assertEquals("1.2.0", AppUpdater.extractComponentVersionFromTag("pc-v1.1.1_app-v1.2.0", "app"))
+        assertEquals("1.3.0", AppUpdater.extractComponentVersionFromTag("app-1.3.0-pc-1.1.1", "app"))
+        assertNull(AppUpdater.extractComponentVersionFromTag("pc-1.5.0", "app"))
+        assertNull(AppUpdater.extractComponentVersionFromTag("v1.2.0", "app"))
+
+        assertEquals("1.1.0", AppUpdater.resolveTagVersionForApp("pc-1.1.1-app-1.1.0"))
+        assertEquals("1.2.0", AppUpdater.resolveTagVersionForApp("pc-v1.1.1_app-v1.2.0"))
+        assertEquals("1.3.0", AppUpdater.resolveTagVersionForApp("app-1.3.0-pc-1.1.1"))
+        assertEquals("", AppUpdater.resolveTagVersionForApp("pc-1.5.0"))
+        assertEquals("1.2.0", AppUpdater.resolveTagVersionForApp("v1.2.0"))
+
+        val versionedCombined = """
+            {
+              "tag_name": "pc-1.1.1-app-1.1.0",
+              "assets": [
+                {
+                  "name": "SideDeck_Hub_V1.1.1.exe",
+                  "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/pc-1.1.1-app-1.1.0/SideDeck_Hub_V1.1.1.exe"
+                },
+                {
+                  "name": "SideDeck_Hub_V1.1.0.apk",
+                  "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/pc-1.1.1-app-1.1.0/SideDeck_Hub_V1.1.0.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsedVersioned = AppUpdater.parseLatestReleaseJson(versionedCombined)
+        assertEquals("1.1.0", parsedVersioned.version)
+        assertEquals("SideDeck_Hub_V1.1.0.apk", parsedVersioned.apkName)
+
+        val unversionedCombined = """
+            {
+              "tag_name": "pc-1.1.1-app-1.2.0",
+              "assets": [
+                {
+                  "name": "SideDeck_Hub.exe",
+                  "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/pc-1.1.1-app-1.2.0/SideDeck_Hub.exe"
+                },
+                {
+                  "name": "SideDeck_Hub.apk",
+                  "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/pc-1.1.1-app-1.2.0/SideDeck_Hub.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsedUnversioned = AppUpdater.parseLatestReleaseJson(unversionedCombined)
+        assertEquals("1.2.0", parsedUnversioned.version)
+        assertEquals("SideDeck_Hub.apk", parsedUnversioned.apkName)
+
+        val pcOnlyUnversioned = """
+            [
+              {
+                "tag_name": "pc-1.5.0",
+                "assets": [
+                  {
+                    "name": "SideDeck_Hub.apk",
+                    "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/pc-1.5.0/SideDeck_Hub.apk"
+                  },
+                  {
+                    "name": "SideDeck_Hub.apk.sha256",
+                    "browser_download_url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/pc-1.5.0/SideDeck_Hub.apk.sha256"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+        assertNull(AppUpdater.parseReleasesJson(pcOnlyUnversioned))
+    }
+
+    @Test
+    fun protocolHello_checksVersionCompatibility() {
+        val helloOut = json.parseToJsonElement(
+            ProtocolCodec.encodeHello(
+                appVersion = "1.1.0",
+                deviceName = "Pixel",
+                deviceId = "dev-1",
+                lang = "en"
+            )
+        ).jsonObject
+        assertEquals(ProtocolCodec.MIN_PC_VERSION, helloOut["min_pc_version"]!!.jsonPrimitive.content)
+
+        val parsed = ProtocolCodec.parseIncoming(
+            """{"type":"hello","proto":2,"agent":"1.1.1","min_app_version":"1.2.0","host":"PC"}"""
+        ) as IncomingMessage.Hello
+        assertEquals("1.2.0", parsed.info.minAppVersion)
+
+        val warnApp = ProtocolCodec.checkCompatibility(parsed.info, appVersion = "1.1.0", minPcVersion = "1.0.0")
+        assertEquals(CompatibilityWarning.UpdateApp("1.2.0"), warnApp)
+
+        val oldPc = PcHelloInfo(agent = "0.9.0", minAppVersion = "1.0.0")
+        val warnPc = ProtocolCodec.checkCompatibility(oldPc, appVersion = "1.1.0", minPcVersion = "1.0.0")
+        assertEquals(CompatibilityWarning.UpdatePc("1.0.0", "0.9.0"), warnPc)
+
+        val ok = PcHelloInfo(agent = "1.1.1", minAppVersion = "1.0.0")
+        assertNull(ProtocolCodec.checkCompatibility(ok, appVersion = "1.1.0", minPcVersion = "1.0.0"))
+
+        for (l in listOf(null, "en", "pt", "es", "fr", "de", "it")) {
+            val st = com.example.i18n.StringsCatalog.forLang(l)
+            assertTrue(st.compatUpdateApp.contains("{v}"))
+            assertTrue(st.compatUpdatePc.contains("{v}") && st.compatUpdatePc.contains("{cur}"))
+        }
+    }
+
+    @Test
+    fun extraPackWidgets_modelsCodecAndStrings() {
+        val newTypes = listOf(
+            WidgetType.MIXER, WidgetType.FPS, WidgetType.OBS, WidgetType.BATTERIES,
+            WidgetType.PRIVACY, WidgetType.HA, WidgetType.DEV, WidgetType.NOTES,
+            WidgetType.WORLDCLOCK, WidgetType.FEED, WidgetType.TICKER, WidgetType.POWER
+        )
+        for (wt in newTypes) {
+            assertEquals(wt, WidgetType.fromWire(wt.wireName))
+        }
+
+        val mode = DashboardMode(
+            id = "m_extra",
+            name = "Extra",
+            widgets = listOf(
+                WidgetConfig(id = "w_mx", type = WidgetType.MIXER, cols = 2, rows = 2, cfg = mapOf("maxApps" to "5", "showMaster" to "1")),
+                WidgetConfig(id = "w_pw", type = WidgetType.POWER, cols = 2, rows = 1, cfg = mapOf("buttons" to "lock,sleep", "confirmAll" to "1"))
+            )
+        )
+        val roundTrip = ModeJsonCodec.decodeModes(ModeJsonCodec.encodeModes(listOf(mode)))
+        assertEquals(2, roundTrip.first().widgets.size)
+        assertEquals("5", roundTrip.first().widgets[0].cfg["maxApps"])
+        assertEquals("lock,sleep", roundTrip.first().widgets[1].cfg["buttons"])
+
+        val mixer = ProtocolCodec.parseMixerInfo(
+            json.parseToJsonElement("""{"master":{"vol":70,"muted":false},"sessions":[{"name":"Spotify","vol":80,"muted":true}]}""").jsonObject
+        )
+        assertEquals(70, mixer.masterVol)
+        assertEquals("Spotify", mixer.sessions.first().name)
+        assertTrue(mixer.sessions.first().muted)
+
+        val obs = ProtocolCodec.parseObsInfo(
+            json.parseToJsonElement("""{"connected":true,"recording":true,"recTime":"00:02:10","scene":"Gaming","scenes":["Gaming"],"inputs":[{"name":"Mic","muted":false}]}""").jsonObject
+        )
+        assertTrue(obs.recording)
+        assertEquals("Gaming", obs.scene)
+        assertEquals(1, obs.inputs.size)
+
+        val ha = ProtocolCodec.parseHaInfo(
+            json.parseToJsonElement("""{"entities":[{"id":"light.desk","name":"Desk","state":"on","on":true,"brightness":75}]}""").jsonObject
+        )
+        assertEquals(75, ha.entities.first().brightness)
+
+        val dev = ProtocolCodec.parseDevInfo(
+            json.parseToJsonElement("""{"repos":[{"name":"SideDeck","branch":"main","dirty":1}],"ports":[{"port":3000,"label":"Web","up":true}],"docker":[{"name":"redis","state":"running"}]}""").jsonObject
+        )
+        assertEquals("main", dev.repos.first().branch)
+        assertTrue(dev.ports.first().up)
+        assertEquals("redis", dev.docker.first().name)
+
+        val notes = ProtocolCodec.parseNotesInfo(
+            json.parseToJsonElement("""{"file":"notes.md","text":"hello","updated":123}""").jsonObject
+        )
+        assertEquals("hello", notes.text)
+
+        val feed = ProtocolCodec.parseFeedInfo(
+            json.parseToJsonElement("""{"items":[{"title":"News","link":"https://example.com","source":"Ex"}]}""").jsonObject
+        )
+        assertEquals("News", feed.items.first().title)
+
+        val ticker = ProtocolCodec.parseTickerInfo(
+            json.parseToJsonElement("""{"items":[{"symbol":"BTC","label":"BTC/USD","price":94000,"change":2.5,"currency":"USD"}]}""").jsonObject
+        )
+        assertEquals(94000.0, ticker.items.first().price, 0.01)
+
+        for (l in listOf(null, "en", "pt", "es", "fr", "de", "it")) {
+            val st = com.example.i18n.StringsCatalog.forLang(l)
+            assertTrue(
+                st.wtMixer.isNotBlank() && st.wtFps.isNotBlank() && st.wtObs.isNotBlank() &&
+                    st.wtBatteries.isNotBlank() && st.wtPrivacy.isNotBlank() && st.wtHa.isNotBlank() &&
+                    st.wtDev.isNotBlank() && st.wtNotes.isNotBlank() && st.wtWorldClock.isNotBlank() &&
+                    st.wtFeed.isNotBlank() && st.wtTicker.isNotBlank() && st.wtPower.isNotBlank()
+            )
         }
     }
 
