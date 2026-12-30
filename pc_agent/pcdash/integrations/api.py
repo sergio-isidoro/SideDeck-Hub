@@ -2,7 +2,7 @@
 asks the phones for permission. Every request needs the token shown in Settings:
     Authorization: Bearer <token>
 
-    GET  /api/ping                              -> {"ok": true, "agent": "1.1.1"}
+    GET  /api/ping                              -> {"ok": true, "agent": "1.1.2"}
     POST /api/push    {"id": "room_temp", "value": 21.5, "name": "Room", "unit": "°C"}
                       or {"values": [{...}, {...}]}   -> sensors api.<id>, in the catalog like any other
     POST /api/notify  {"title": "Build done", "text": "...", "level": "info|ok|warn|crit"}

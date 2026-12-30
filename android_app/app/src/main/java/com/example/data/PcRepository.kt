@@ -156,6 +156,9 @@ class PcRepository(private val appContext: Context) {
     private val _pcHello = MutableStateFlow<PcHelloInfo?>(null)
     val pcHello: StateFlow<PcHelloInfo?> = _pcHello.asStateFlow()
 
+    private val _compatibilityWarning = MutableStateFlow<CompatibilityWarning?>(null)
+    val compatibilityWarning: StateFlow<CompatibilityWarning?> = _compatibilityWarning.asStateFlow()
+
     private val _catalog = MutableStateFlow<List<SensorCatalogItem>>(emptyList())
     val catalog: StateFlow<List<SensorCatalogItem>> = _catalog.asStateFlow()
 
@@ -198,6 +201,20 @@ class PcRepository(private val appContext: Context) {
     val footballInfo: StateFlow<FootballInfo?> = _footballInfo.asStateFlow()
     private val _desktopsInfo = MutableStateFlow<DesktopsInfo?>(null)
     val desktopsInfo: StateFlow<DesktopsInfo?> = _desktopsInfo.asStateFlow()
+    private val _mixerInfo = MutableStateFlow<MixerInfo?>(null)
+    val mixerInfo: StateFlow<MixerInfo?> = _mixerInfo.asStateFlow()
+    private val _obsInfo = MutableStateFlow<ObsInfo?>(null)
+    val obsInfo: StateFlow<ObsInfo?> = _obsInfo.asStateFlow()
+    private val _haInfo = MutableStateFlow<HaInfo?>(null)
+    val haInfo: StateFlow<HaInfo?> = _haInfo.asStateFlow()
+    private val _devInfo = MutableStateFlow<DevInfo?>(null)
+    val devInfo: StateFlow<DevInfo?> = _devInfo.asStateFlow()
+    private val _notesInfo = MutableStateFlow<NotesInfo?>(null)
+    val notesInfo: StateFlow<NotesInfo?> = _notesInfo.asStateFlow()
+    private val _feedInfo = MutableStateFlow<FeedInfo?>(null)
+    val feedInfo: StateFlow<FeedInfo?> = _feedInfo.asStateFlow()
+    private val _tickerInfo = MutableStateFlow<TickerInfo?>(null)
+    val tickerInfo: StateFlow<TickerInfo?> = _tickerInfo.asStateFlow()
 
     private val _activeAsks = MutableStateFlow<List<AskPrompt>>(emptyList())
     val activeAsks: StateFlow<List<AskPrompt>> = _activeAsks.asStateFlow()
@@ -480,14 +497,26 @@ class PcRepository(private val appContext: Context) {
             _updateState.value = AppUpdateState.Checking
         }
         try {
-            val release = withContext(Dispatchers.IO) { appUpdater.fetchLatestRelease() }
+            val savedEtag = store.loadUpdateEtag()
+            val cachedRelease = store.loadCachedRelease()
+            val reqEtag = if (!manual || cachedRelease != null) savedEtag else null
+            val result = withContext(Dispatchers.IO) {
+                appUpdater.fetchLatestReleaseConditional(reqEtag)
+            }
             val now = System.currentTimeMillis()
             store.saveLastUpdateCheckMs(now)
-            val hasApk = !release?.apkUrl.isNullOrBlank()
+            val release = if (result.notModified) {
+                cachedRelease
+            } else {
+                store.saveUpdateEtag(result.etag)
+                store.saveCachedRelease(result.release)
+                result.release
+            }
             if (release != null &&
                 release.version.isNotBlank() &&
                 VersionComparator.isNewer(release.version, APP_VERSION) &&
-                hasApk
+                !release.apkUrl.isNullOrBlank() &&
+                !release.shaUrl.isNullOrBlank()
             ) {
                 _updateState.value = AppUpdateState.Available(release, now)
                 val dismissed = store.loadDismissedUpdateVersion()
@@ -508,6 +537,10 @@ class PcRepository(private val appContext: Context) {
 
     fun openUpdateDialog() {
         _showUpdateDialog.value = true
+    }
+
+    fun dismissCompatibilityWarning() {
+        _compatibilityWarning.value = null
     }
 
     fun dismissUpdateDialog() {
@@ -1114,6 +1147,7 @@ class PcRepository(private val appContext: Context) {
                     is IncomingMessage.Hello -> {
                         markLive(now)
                         _pcHello.value = msg.info
+                        _compatibilityWarning.value = ProtocolCodec.checkCompatibility(msg.info, APP_VERSION)
                         if (msg.info.host.isNotBlank()) {
                             updateActivePc { it.copy(name = msg.info.host) }
                         }
@@ -1330,6 +1364,13 @@ class PcRepository(private val appContext: Context) {
             "queue" -> _queueInfo.value = data?.let { ProtocolCodec.parseQueueInfo(it) }
             "desktops" -> _desktopsInfo.value = data?.let { ProtocolCodec.parseDesktopsInfo(it) }
             "football" -> _footballInfo.value = data?.let { ProtocolCodec.parseFootballInfo(it) }
+            "mixer" -> _mixerInfo.value = data?.let { ProtocolCodec.parseMixerInfo(it) }
+            "obs" -> _obsInfo.value = data?.let { ProtocolCodec.parseObsInfo(it) }
+            "ha" -> _haInfo.value = data?.let { ProtocolCodec.parseHaInfo(it) }
+            "dev" -> _devInfo.value = data?.let { ProtocolCodec.parseDevInfo(it) }
+            "notes" -> _notesInfo.value = data?.let { ProtocolCodec.parseNotesInfo(it) }
+            "feed" -> _feedInfo.value = data?.let { ProtocolCodec.parseFeedInfo(it) }
+            "ticker" -> _tickerInfo.value = data?.let { ProtocolCodec.parseTickerInfo(it) }
             else -> Unit // PROTOCOL.md: Show an unknown key as nothing
         }
     }
@@ -1415,6 +1456,23 @@ class PcRepository(private val appContext: Context) {
                     ids += "audio.volume"
                     ids += "audio.mute"
                 }
+                WidgetType.FPS -> {
+                    ids += "fps.fps"
+                    ids += "fps.low1"
+                    ids += "fps.frametime"
+                }
+                WidgetType.BATTERIES -> {
+                    ids += "bat.level"
+                    ids += "bat.plugged"
+                    ids += "bat.time"
+                    catalogList.filter { it.id.startsWith("bt.") && it.id.endsWith(".battery") }.forEach { ids += it.id }
+                }
+                WidgetType.PRIVACY -> {
+                    ids += "privacy.camera"
+                    ids += "privacy.mic"
+                    ids += "audio.mic_mute"
+                    ids += "session.locked"
+                }
                 else -> Unit
             }
         }
@@ -1460,9 +1518,14 @@ class PcRepository(private val appContext: Context) {
         }
     }
 
-    /** the CLIPBOARD and RECENT widgets' requests: open a recent item on the PC (its id), a text for its clipboard */
+    /** widget-specific requests to the PC (clipboard, recent items, mixer, OBS, HA, notes, allowlisted URL/path) */
     fun pcRequest(id: String, value: String) {
-        if (id != "pc.open_recent" && id != "pc.clip_set") return
+        val allowed = setOf(
+            "pc.open_recent", "pc.clip_set", "pc.mixer_vol", "pc.mixer_mute",
+            "pc.obs_cmd", "pc.ha_toggle", "pc.ha_set", "pc.notes_save",
+            "pc.open_url", "pc.open_path"
+        )
+        if (id !in allowed) return
         val req = reqSeq.getAndIncrement()
         scope.launch { sendJson(ProtocolCodec.encodePcRequest(id, value.take(20000), req)) }
     }
@@ -1851,6 +1914,7 @@ class PcRepository(private val appContext: Context) {
         mediaParts.clear()
         _authState.value = AuthState.Idle
         _pcHello.value = null
+        _compatibilityWarning.value = null
         _catalog.value = emptyList()
         _actions.value = emptyList()
         _profile.value = null
@@ -1867,6 +1931,13 @@ class PcRepository(private val appContext: Context) {
         _queueInfo.value = null
         _desktopsInfo.value = null
         _footballInfo.value = null
+        _mixerInfo.value = null
+        _obsInfo.value = null
+        _haInfo.value = null
+        _devInfo.value = null
+        _notesInfo.value = null
+        _feedInfo.value = null
+        _tickerInfo.value = null
         _activeAsks.value = emptyList()
         _sharedLayouts.value = emptyList()
         _diagnostics.value = LinkDiagnostics()

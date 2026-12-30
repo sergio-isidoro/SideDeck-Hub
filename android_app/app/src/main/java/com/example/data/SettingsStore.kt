@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.*
+import com.example.update.ReleaseInfo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -41,6 +42,8 @@ class SettingsStore(private val context: Context) {
         private val KEY_AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
         private val KEY_LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         private val KEY_DISMISSED_UPDATE_VERSION = stringPreferencesKey("dismissed_update_version")
+        private val KEY_UPDATE_ETAG = stringPreferencesKey("update_etag")
+        private val KEY_CACHED_RELEASE_JSON = stringPreferencesKey("cached_release_json")
 
         private fun modesKey(pcId: String) = stringPreferencesKey("modes_$pcId")
         private fun activeModeKey(pcId: String) = stringPreferencesKey("active_mode_$pcId")
@@ -113,6 +116,50 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { p ->
             if (version.isNullOrBlank()) p.remove(KEY_DISMISSED_UPDATE_VERSION)
             else p[KEY_DISMISSED_UPDATE_VERSION] = version
+        }
+    }
+
+    suspend fun loadUpdateEtag(): String? =
+        context.dataStore.data.first()[KEY_UPDATE_ETAG]?.takeIf { it.isNotBlank() }
+
+    suspend fun saveUpdateEtag(etag: String?) {
+        context.dataStore.edit { p ->
+            if (etag.isNullOrBlank()) p.remove(KEY_UPDATE_ETAG)
+            else p[KEY_UPDATE_ETAG] = etag
+        }
+    }
+
+    suspend fun loadCachedRelease(): ReleaseInfo? {
+        val raw = context.dataStore.data.first()[KEY_CACHED_RELEASE_JSON]?.takeIf { it.isNotBlank() } ?: return null
+        return try {
+            val obj = json.parseToJsonElement(raw).jsonObject
+            ReleaseInfo(
+                version = obj["version"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                htmlUrl = obj["htmlUrl"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                notes = obj["notes"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                apkName = obj["apkName"]?.let { if (it is JsonNull) null else it.jsonPrimitive.contentOrNull },
+                apkUrl = obj["apkUrl"]?.let { if (it is JsonNull) null else it.jsonPrimitive.contentOrNull },
+                shaUrl = obj["shaUrl"]?.let { if (it is JsonNull) null else it.jsonPrimitive.contentOrNull }
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun saveCachedRelease(release: ReleaseInfo?) {
+        context.dataStore.edit { p ->
+            if (release == null) {
+                p.remove(KEY_CACHED_RELEASE_JSON)
+            } else {
+                p[KEY_CACHED_RELEASE_JSON] = buildJsonObject {
+                    put("version", release.version)
+                    put("htmlUrl", release.htmlUrl)
+                    put("notes", release.notes)
+                    if (release.apkName != null) put("apkName", release.apkName) else put("apkName", JsonNull)
+                    if (release.apkUrl != null) put("apkUrl", release.apkUrl) else put("apkUrl", JsonNull)
+                    if (release.shaUrl != null) put("shaUrl", release.shaUrl) else put("shaUrl", JsonNull)
+                }.toString()
+            }
         }
     }
 

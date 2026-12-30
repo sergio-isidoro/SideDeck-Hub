@@ -183,8 +183,14 @@ data class PcHelloInfo(
     val admin: Boolean = false,
     val transport: String = "",
     val features: Set<String> = emptySet(),
-    val t: Long = 0L
+    val t: Long = 0L,
+    val minAppVersion: String = ""
 )
+
+sealed class CompatibilityWarning {
+    data class UpdateApp(val requiredVersion: String) : CompatibilityWarning()
+    data class UpdatePc(val requiredVersion: String, val currentPcVersion: String) : CompatibilityWarning()
+}
 
 data class OrientationGridConfig(
     val cols: Int = 0,
@@ -267,3 +273,46 @@ data class FootballInfo(val league: String = "", val teamId: String? = null, val
                         val today: List<FbEvent> = emptyList(), val table: List<FbRow> = emptyList(),
                         val next: List<FbEvent> = emptyList(), val last: List<FbEvent> = emptyList(), val stale: Boolean = false,
                         val src: String = "")
+
+data class MixerSession(val name: String, val vol: Int = 0, val muted: Boolean = false)
+data class MixerInfo(val masterVol: Int = 0, val masterMuted: Boolean = false, val sessions: List<MixerSession> = emptyList())
+
+data class ObsInput(val name: String, val muted: Boolean = false)
+data class ObsInfo(
+    val connected: Boolean = true,
+    val recording: Boolean = false,
+    val recTime: String = "",
+    val streaming: Boolean = false,
+    val streamTime: String = "",
+    val scene: String = "",
+    val scenes: List<String> = emptyList(),
+    val inputs: List<ObsInput> = emptyList()
+)
+
+data class HaEntity(
+    val id: String,
+    val name: String,
+    val state: String,
+    val on: Boolean? = null,
+    val unit: String = "",
+    val domain: String = "",
+    val brightness: Int? = null
+)
+data class HaInfo(val entities: List<HaEntity> = emptyList())
+
+data class DevRepo(val name: String, val path: String = "", val branch: String = "", val dirty: Int = 0, val ok: Boolean = true)
+data class DevPort(val port: Int, val label: String = "", val up: Boolean = false, val url: String = "")
+data class DevContainer(val name: String, val state: String = "", val status: String = "")
+data class DevInfo(
+    val repos: List<DevRepo> = emptyList(),
+    val ports: List<DevPort> = emptyList(),
+    val docker: List<DevContainer> = emptyList()
+)
+
+data class NotesInfo(val file: String = "notes.md", val text: String = "", val updated: Long = 0L)
+
+data class FeedItem(val title: String, val link: String = "", val source: String = "", val date: String = "")
+data class FeedInfo(val items: List<FeedItem> = emptyList())
+
+data class TickerItem(val symbol: String, val label: String = "", val price: Double = 0.0, val change: Double? = null, val currency: String = "USD")
+data class TickerInfo(val items: List<TickerItem> = emptyList())

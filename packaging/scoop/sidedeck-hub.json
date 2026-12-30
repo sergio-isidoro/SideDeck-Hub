@@ -1,23 +1,32 @@
 {
-    "version": "1.1.1",
+    "version": "1.1.2",
     "description": "Monitor and control a Windows PC from an Android phone or any browser (Bluetooth, Wi-Fi).",
     "homepage": "https://github.com/sergio-isidoro/SideDeck-Hub",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.1.1/SideDeck_Hub_V1.1.1.exe#/SideDeck_Hub.exe",
-            "hash": "<SHA256>"
+            "url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/pc-1.1.2-app-1.1.1/SideDeck_Hub_V1.1.2.exe#/SideDeck_Hub.exe",
+            "hash": "C78D99B4E7D434918BD70E2D89FF3FCB23BAA9DCFEFC4880CF8C22A53804D940"
         }
     },
     "bin": "SideDeck_Hub.exe",
-    "shortcuts": [["SideDeck_Hub.exe", "SideDeck Hub"]],
+    "shortcuts": [
+        [
+            "SideDeck_Hub.exe",
+            "SideDeck Hub"
+        ]
+    ],
     "checkver": {
-        "github": "https://github.com/sergio-isidoro/SideDeck-Hub"
+        "url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases",
+        "regex": "releases/tag/(?<tag>pc-(?<version>[\\d.]+)-app-[\\d.]+)"
     },
     "autoupdate": {
         "architecture": {
             "64bit": {
-                "url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v$version/SideDeck_Hub_V$version.exe#/SideDeck_Hub.exe"
+                "url": "https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/$matchTag/SideDeck_Hub_V$version.exe#/SideDeck_Hub.exe",
+                "hash": {
+                    "url": "$url.sha256"
+                }
             }
         }
     }

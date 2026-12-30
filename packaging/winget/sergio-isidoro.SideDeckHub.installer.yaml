@@ -1,12 +1,12 @@
-# winget installer manifest. InstallerSha256 is the hash in dist\SideDeck_Hub_V<version>.exe.sha256.
+# winget installer manifest. InstallerSha256 is the hash in release\SideDeck_Hub_V<version>.exe.sha256.
 PackageIdentifier: sergio-isidoro.SideDeckHub
-PackageVersion: 1.1.1
+PackageVersion: 1.1.2
 InstallerType: portable
 Commands:
   - sidedeckhub
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/v1.1.1/SideDeck_Hub_V1.1.1.exe
-    InstallerSha256: <SHA256>
+    InstallerUrl: https://github.com/sergio-isidoro/SideDeck-Hub/releases/download/pc-1.1.2-app-1.1.1/SideDeck_Hub_V1.1.2.exe
+    InstallerSha256: C78D99B4E7D434918BD70E2D89FF3FCB23BAA9DCFEFC4880CF8C22A53804D940
 ManifestType: installer
 ManifestVersion: 1.6.0

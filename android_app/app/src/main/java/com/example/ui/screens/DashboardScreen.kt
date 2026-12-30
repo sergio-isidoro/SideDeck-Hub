@@ -111,6 +111,13 @@ fun DashboardScreen(
     val queueInfo by repository.queueInfo.collectAsStateWithLifecycle()
     val desktopsInfo by repository.desktopsInfo.collectAsStateWithLifecycle()
     val footballInfo by repository.footballInfo.collectAsStateWithLifecycle()
+    val mixerInfo by repository.mixerInfo.collectAsStateWithLifecycle()
+    val obsInfo by repository.obsInfo.collectAsStateWithLifecycle()
+    val haInfo by repository.haInfo.collectAsStateWithLifecycle()
+    val devInfo by repository.devInfo.collectAsStateWithLifecycle()
+    val notesInfo by repository.notesInfo.collectAsStateWithLifecycle()
+    val feedInfo by repository.feedInfo.collectAsStateWithLifecycle()
+    val tickerInfo by repository.tickerInfo.collectAsStateWithLifecycle()
 
     val catalogMap = remember(catalog) { catalog.associateBy { it.id } }
     val actionsMap = remember(actions) { actions.associateBy { it.id } }
@@ -118,7 +125,8 @@ fun DashboardScreen(
     val liveData = remember(
         catalog, catalogMap, actionsMap, sensorValues, histories, procs,
         mediaInfo, weatherInfo, calendarInfo, aiInfo, gameInfo, pcHello,
-        diagnostics, pomodoroState, mediaReady, clipInfo, recentInfo, queueInfo, desktopsInfo, footballInfo
+        diagnostics, pomodoroState, mediaReady, clipInfo, recentInfo, queueInfo, desktopsInfo, footballInfo,
+        mixerInfo, obsInfo, haInfo, devInfo, notesInfo, feedInfo, tickerInfo
     ) {
         WidgetLiveData(
             catalog = catalog,
@@ -140,7 +148,14 @@ fun DashboardScreen(
             recentInfo = recentInfo,
             queueInfo = queueInfo,
             desktopsInfo = desktopsInfo,
-            footballInfo = footballInfo
+            footballInfo = footballInfo,
+            mixerInfo = mixerInfo,
+            obsInfo = obsInfo,
+            haInfo = haInfo,
+            devInfo = devInfo,
+            notesInfo = notesInfo,
+            feedInfo = feedInfo,
+            tickerInfo = tickerInfo
         )
     }
 
@@ -292,13 +307,13 @@ fun DashboardScreen(
     ) {
         // The active profile's actions in a bar above the grid, in the page (not floating over the widgets: it covered
         // their first row); the grid takes the height under it
-        val profileNow = profile
-        val showProfileBar = !isReconnectingFrozen && profileNow != null && profileNow.id != null && profileNow.actions.isNotEmpty()
+        val activeProfile = profile?.takeIf { !isReconnectingFrozen && it.id != null && it.actions.isNotEmpty() }
+        val showProfileBar = activeProfile != null
         Column(Modifier.fillMaxSize().then(insetsMod)) {
-        if (showProfileBar && profileNow != null) {
+        if (activeProfile != null) {
             Box(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 ProfileActionBar(
-                    profile = profileNow,
+                    profile = activeProfile,
                     actionsMap = actionsMap,
                     sensorValues = sensorValues,
                     onRunAction = { id -> triggerAction(id, null, false) }

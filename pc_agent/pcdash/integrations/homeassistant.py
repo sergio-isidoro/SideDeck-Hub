@@ -46,22 +46,43 @@ class HomeAssistantWorker(Worker):
 
     def idle(self):
         self.hub.remove("ha.")
+        self.hub.set_info("ha", None)
 
     def tick(self):
-        wanted = set(self._entities())
-        for ent in wanted:
+        ordered = self._entities()
+        wanted = set(ordered)
+        summaries = []
+        for ent in ordered:
             st = http_json(_url(self.config, f"/api/states/{ent}"), headers=_headers(self.config))
             state = str(st.get("state", ""))
             attrs = st.get("attributes") or {}
+            domain = ent.split(".", 1)[0].lower() if "." in ent else ""
+            name = str(attrs.get("friendly_name") or ent)
+            unit = str(attrs.get("unit_of_measurement") or "")
+            bright = None
+            raw_b = attrs.get("brightness")
+            if isinstance(raw_b, (int, float)):
+                bright = max(0, min(100, int(round(float(raw_b) / 255.0 * 100))))
+            on_val = ON_STATES.get(state.lower())
+            summaries.append({
+                "id": ent,
+                "name": name,
+                "state": state,
+                "on": bool(on_val) if on_val is not None else None,
+                "unit": unit,
+                "domain": domain,
+                "brightness": bright,
+            })
             try:
-                value, unit = float(state), attrs.get("unit_of_measurement") or ""
+                value, s_unit = float(state), unit
             except ValueError:
-                if state.lower() not in ON_STATES:
-                    continue                      # text states (a song title...) are not numbers
-                value, unit = ON_STATES[state.lower()], "bool"
-            self.hub.set_value("ha." + ent, value, attrs.get("friendly_name") or ent, unit, "Home", "Home Assistant")
+                if on_val is None:
+                    continue                      # text states stay in hub.info["ha"] only
+                value, s_unit = on_val, "bool"
+            self.hub.set_value("ha." + ent, value, name, s_unit, "Home", "Home Assistant")
         for sid in [s for s in list(self.hub.sensors) if s.startswith("ha.") and s[3:] not in wanted]:
             self.hub.remove(sid)
+        self.hub.set_info("ha", {"entities": summaries} if summaries else None)
 
     def failed(self, error):
         log.info("Home Assistant unavailable: %s", error)

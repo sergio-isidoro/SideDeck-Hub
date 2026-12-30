@@ -33,7 +33,14 @@ data class WidgetLiveData(
     val recentInfo: RecentInfo? = null,
     val queueInfo: QueueInfo? = null,
     val desktopsInfo: DesktopsInfo? = null,
-    val footballInfo: FootballInfo? = null
+    val footballInfo: FootballInfo? = null,
+    val mixerInfo: MixerInfo? = null,
+    val obsInfo: ObsInfo? = null,
+    val haInfo: HaInfo? = null,
+    val devInfo: DevInfo? = null,
+    val notesInfo: NotesInfo? = null,
+    val feedInfo: FeedInfo? = null,
+    val tickerInfo: TickerInfo? = null
 )
 
 @Immutable
@@ -82,6 +89,18 @@ fun widgetTypeDisplayName(type: WidgetType, strings: AppStrings): String = when 
     WidgetType.RECENT -> strings.wtRecent
     WidgetType.SWITCHER -> strings.wtSwitcher
     WidgetType.FOOTBALL -> strings.wtFootball
+    WidgetType.MIXER -> strings.wtMixer
+    WidgetType.FPS -> strings.wtFps
+    WidgetType.OBS -> strings.wtObs
+    WidgetType.BATTERIES -> strings.wtBatteries
+    WidgetType.PRIVACY -> strings.wtPrivacy
+    WidgetType.HA -> strings.wtHa
+    WidgetType.DEV -> strings.wtDev
+    WidgetType.NOTES -> strings.wtNotes
+    WidgetType.WORLDCLOCK -> strings.wtWorldClock
+    WidgetType.FEED -> strings.wtFeed
+    WidgetType.TICKER -> strings.wtTicker
+    WidgetType.POWER -> strings.wtPower
 }
 
 @Composable
@@ -241,6 +260,18 @@ internal fun WidgetBodyContent(
         WidgetType.RECENT -> RecentWidgetContent(widget, data, accent, heightDp, textScale, callbacks.enabled) { id, name -> callbacks.onPcRequest("pc.open_recent", id, name) }
         WidgetType.SWITCHER -> SwitcherWidgetContent(data, accent, heightDp, textScale, callbacks.onRunAction, callbacks.enabled)
         WidgetType.FOOTBALL -> FootballWidgetContent(widget, data, accent, textScale)
+        WidgetType.MIXER -> MixerWidgetContent(widget, data, accent, textScale, callbacks)
+        WidgetType.FPS -> FpsWidgetContent(widget, data, accent, textScale)
+        WidgetType.OBS -> ObsWidgetContent(widget, data, accent, textScale, callbacks)
+        WidgetType.BATTERIES -> BatteriesWidgetContent(widget, data, textScale)
+        WidgetType.PRIVACY -> PrivacyWidgetContent(widget, data, textScale, callbacks)
+        WidgetType.HA -> HaWidgetContent(widget, data, accent, textScale, callbacks)
+        WidgetType.DEV -> DevWidgetContent(widget, data, textScale, callbacks)
+        WidgetType.NOTES -> NotesWidgetContent(widget, data, textScale, callbacks)
+        WidgetType.WORLDCLOCK -> WorldClockWidgetContent(widget, textScale)
+        WidgetType.FEED -> FeedWidgetContent(widget, data, textScale, callbacks)
+        WidgetType.TICKER -> TickerWidgetContent(widget, data, textScale)
+        WidgetType.POWER -> PowerWidgetContent(widget, accent, textScale, callbacks)
         WidgetType.BUTTON -> Unit
     }
 }

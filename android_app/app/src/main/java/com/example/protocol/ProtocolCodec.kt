@@ -1,6 +1,7 @@
 package com.example.protocol
 
 import com.example.model.*
+import com.example.update.VersionComparator
 import kotlinx.serialization.json.*
 
 sealed class IncomingMessage {
@@ -52,11 +53,31 @@ object ProtocolCodec {
         isLenient = true
     }
 
+    const val MIN_PC_VERSION = "1.0.0"
+
     val SUPPORTED_FEATURES = listOf(
         "compact", "delta", "actions", "auth", "token",
         "profiles", "modes", "info", "notify", "ask",
         "history", "layouts", "dash", "view"
     )
+
+    fun checkCompatibility(
+        hello: PcHelloInfo,
+        appVersion: String,
+        minPcVersion: String = MIN_PC_VERSION
+    ): CompatibilityWarning? {
+        if (hello.minAppVersion.isNotBlank() && appVersion.isNotBlank() &&
+            VersionComparator.isNewer(hello.minAppVersion, appVersion)
+        ) {
+            return CompatibilityWarning.UpdateApp(hello.minAppVersion)
+        }
+        if (minPcVersion.isNotBlank() && hello.agent.isNotBlank() &&
+            VersionComparator.isNewer(minPcVersion, hello.agent)
+        ) {
+            return CompatibilityWarning.UpdatePc(minPcVersion, hello.agent)
+        }
+        return null
+    }
 
     // --- Outgoing Encoders ---
 
@@ -71,6 +92,7 @@ object ProtocolCodec {
         put("type", "hello")
         put("proto", 2)
         put("app", appVersion)
+        put("min_pc_version", MIN_PC_VERSION)
         put("device", deviceName)
         put("device_id", deviceId)
         put("lang", lang)
@@ -256,7 +278,8 @@ object ProtocolCodec {
                     transport = obj["transport"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                     features = (obj["features"] as? JsonArray)
                         ?.mapNotNull { it.jsonPrimitive.contentOrNull }?.toSet().orEmpty(),
-                    t = obj["t"]?.jsonPrimitive?.longOrNull ?: 0L
+                    t = obj["t"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    minAppVersion = obj["min_app_version"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 )
             )
             "catalog" -> {
@@ -663,6 +686,83 @@ object ProtocolCodec {
     fun parseQueueInfo(obj: JsonObject): QueueInfo = QueueInfo(
         (obj["items"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { o -> QueueItem(str(o, "title"), str(o, "artist"), str(o, "app")) } }
             ?.filter { it.title.isNotEmpty() }?.take(20).orEmpty()
+    )
+
+    fun parseMixerInfo(obj: JsonObject): MixerInfo {
+        val m = obj["master"] as? JsonObject
+        val sessions = (obj["sessions"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { o ->
+            val name = str(o, "name")
+            if (name.isBlank()) null else MixerSession(name, (o["vol"]?.jsonPrimitive?.intOrNull ?: 0).coerceIn(0, 100), o["muted"]?.jsonPrimitive?.booleanOrNull == true)
+        } }.orEmpty()
+        return MixerInfo(
+            masterVol = (m?.get("vol")?.jsonPrimitive?.intOrNull ?: 0).coerceIn(0, 100),
+            masterMuted = m?.get("muted")?.jsonPrimitive?.booleanOrNull == true,
+            sessions = sessions
+        )
+    }
+
+    fun parseObsInfo(obj: JsonObject): ObsInfo = ObsInfo(
+        connected = obj["connected"]?.jsonPrimitive?.booleanOrNull != false,
+        recording = obj["recording"]?.jsonPrimitive?.booleanOrNull == true,
+        recTime = str(obj, "recTime"),
+        streaming = obj["streaming"]?.jsonPrimitive?.booleanOrNull == true,
+        streamTime = str(obj, "streamTime"),
+        scene = str(obj, "scene"),
+        scenes = (obj["scenes"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf { s -> s.isNotBlank() } }.orEmpty(),
+        inputs = (obj["inputs"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { o ->
+            val n = str(o, "name")
+            if (n.isBlank()) null else ObsInput(n, o["muted"]?.jsonPrimitive?.booleanOrNull == true)
+        } }.orEmpty()
+    )
+
+    fun parseHaInfo(obj: JsonObject): HaInfo = HaInfo(
+        (obj["entities"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { o ->
+            val id = str(o, "id")
+            if (id.isBlank()) null else HaEntity(
+                id = id,
+                name = str(o, "name").ifBlank { id },
+                state = str(o, "state"),
+                on = o["on"]?.let { if (it is JsonNull) null else it.jsonPrimitive.booleanOrNull },
+                unit = str(o, "unit"),
+                domain = str(o, "domain"),
+                brightness = o["brightness"]?.let { if (it is JsonNull) null else it.jsonPrimitive.intOrNull }
+            )
+        } }.orEmpty()
+    )
+
+    fun parseDevInfo(obj: JsonObject): DevInfo = DevInfo(
+        repos = (obj["repos"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { o ->
+            DevRepo(str(o, "name"), str(o, "path"), str(o, "branch"), o["dirty"]?.jsonPrimitive?.intOrNull ?: 0, o["ok"]?.jsonPrimitive?.booleanOrNull != false)
+        } }.orEmpty(),
+        ports = (obj["ports"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { o ->
+            val port = o["port"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+            DevPort(port, str(o, "label").ifBlank { "Port $port" }, o["up"]?.jsonPrimitive?.booleanOrNull == true, str(o, "url"))
+        } }.orEmpty(),
+        docker = (obj["docker"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { o ->
+            val n = str(o, "name")
+            if (n.isBlank()) null else DevContainer(n, str(o, "state"), str(o, "status"))
+        } }.orEmpty()
+    )
+
+    fun parseNotesInfo(obj: JsonObject): NotesInfo = NotesInfo(
+        file = str(obj, "file").ifBlank { "notes.md" },
+        text = str(obj, "text"),
+        updated = obj["updated"]?.jsonPrimitive?.longOrNull ?: 0L
+    )
+
+    fun parseFeedInfo(obj: JsonObject): FeedInfo = FeedInfo(
+        (obj["items"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { o ->
+            val title = str(o, "title")
+            if (title.isBlank()) null else FeedItem(title, str(o, "link"), str(o, "source"), str(o, "date"))
+        } }.orEmpty()
+    )
+
+    fun parseTickerInfo(obj: JsonObject): TickerInfo = TickerInfo(
+        (obj["items"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { o ->
+            val sym = str(o, "symbol")
+            val price = o["price"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            TickerItem(sym, str(o, "label").ifBlank { sym }, price, o["change"]?.let { if (it is JsonNull) null else it.jsonPrimitive.doubleOrNull }, str(o, "currency").ifBlank { "USD" })
+        } }.orEmpty()
     )
 
     /** a widget's own request to the PC (not in the actions list): open a recent item, a text for the PC's clipboard */

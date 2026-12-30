@@ -1,9 +1,13 @@
 package com.example.ui.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.i18n.AppStrings
@@ -203,9 +207,9 @@ object Formatters {
         "skip_next" -> Icons.Filled.SkipNext
         "skip_previous" -> Icons.Filled.SkipPrevious
         "stop" -> Icons.Filled.Stop
-        "volume_up" -> Icons.Filled.VolumeUp
-        "volume_down" -> Icons.Filled.VolumeDown
-        "volume_off" -> Icons.Filled.VolumeOff
+        "volume_up" -> Icons.AutoMirrored.Filled.VolumeUp
+        "volume_down" -> Icons.AutoMirrored.Filled.VolumeDown
+        "volume_off" -> Icons.AutoMirrored.Filled.VolumeOff
         "mic_off" -> Icons.Filled.MicOff
         "lock" -> Icons.Filled.Lock
         "monitor_off" -> Icons.Filled.DesktopAccessDisabled
@@ -226,7 +230,7 @@ object Formatters {
         "videocam" -> Icons.Filled.Videocam
         "record" -> Icons.Filled.FiberManualRecord
         "game" -> Icons.Filled.SportsEsports
-        "chat" -> Icons.Filled.Chat
+        "chat" -> Icons.AutoMirrored.Filled.Chat
         "code" -> Icons.Filled.Code
         "mail" -> Icons.Filled.Mail
         "star" -> Icons.Filled.Star
@@ -316,7 +320,11 @@ object Formatters {
         WidgetType.WEATHER to "cloud", WidgetType.CALENDAR to "calendar", WidgetType.AI to "code", WidgetType.POMODORO to "timer",
         WidgetType.CHECKLIST to "bookmark", WidgetType.REMINDER to "bell", WidgetType.IMAGE to "image",
         WidgetType.MONTH to "calendar", WidgetType.TIMER to "hourglass", WidgetType.QUEUE to "queue",
-        WidgetType.CLIPBOARD to "clipboard", WidgetType.RECENT to "history", WidgetType.SWITCHER to "layers", WidgetType.FOOTBALL to "ball"
+        WidgetType.CLIPBOARD to "clipboard", WidgetType.RECENT to "history", WidgetType.SWITCHER to "layers", WidgetType.FOOTBALL to "ball",
+        WidgetType.MIXER to "volume_up", WidgetType.FPS to "game", WidgetType.OBS to "videocam",
+        WidgetType.BATTERIES to "bolt", WidgetType.PRIVACY to "shield", WidgetType.HA to "home",
+        WidgetType.DEV to "terminal", WidgetType.NOTES to "note", WidgetType.WORLDCLOCK to "schedule",
+        WidgetType.FEED to "web", WidgetType.TICKER to "bolt", WidgetType.POWER to "power"
     )
 
     /**

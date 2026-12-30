@@ -8,12 +8,29 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,8 +49,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.PcRepository
+import com.example.i18n.LocalStrings
 import com.example.i18n.ProvideStrings
 import com.example.model.AuthState
+import com.example.model.CompatibilityWarning
 import com.example.model.ConnectionState
 import com.example.ui.screens.AskPromptDialog
 import com.example.ui.screens.ReminderAlertDialog
@@ -67,6 +86,7 @@ class MainActivity : ComponentActivity() {
             val reconnectSessionNonce by repo.reconnectSessionNonce.collectAsStateWithLifecycle()
             val updateState by repo.updateState.collectAsStateWithLifecycle()
             val showUpdateDialog by repo.showUpdateDialog.collectAsStateWithLifecycle()
+            val compatWarning by repo.compatibilityWarning.collectAsStateWithLifecycle()
             val snackbarHostState = remember { SnackbarHostState() }
             val rootConfig = LocalConfiguration.current
             val rootDensity = LocalDensity.current
@@ -374,6 +394,64 @@ class MainActivity : ComponentActivity() {
                                 onRetryInstall = { repo.retryPendingUpdateInstall() },
                                 onDismiss = { repo.dismissUpdateDialog() }
                             )
+                        }
+
+                        compatWarning?.let { warn ->
+                            val strings = LocalStrings.current
+                            val msg = when (warn) {
+                                is CompatibilityWarning.UpdateApp ->
+                                    strings.compatUpdateApp.replace("{v}", warn.requiredVersion)
+                                is CompatibilityWarning.UpdatePc ->
+                                    strings.compatUpdatePc
+                                        .replace("{v}", warn.requiredVersion)
+                                        .replace("{cur}", warn.currentPcVersion)
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .statusBarsPadding()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFF4A2E05),
+                                tonalElevation = 4.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Warning,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFBBF24),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = msg,
+                                        color = Color(0xFFFEF3C7),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (warn is CompatibilityWarning.UpdateApp) {
+                                        TextButton(onClick = { repo.checkForUpdates(manual = true) }) {
+                                            Text(strings.updInstall, color = Color(0xFFFBBF24), fontSize = 12.sp)
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = { repo.dismissCompatibilityWarning() },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            contentDescription = strings.back,
+                                            tint = Color(0xFFFEF3C7),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         SnackbarHost(

@@ -5,7 +5,8 @@ import threading
 
 APP_NAME = "SideDeckHub"
 LEGACY_NAME = "PCDashboard"          # the name before (folders, registry): moved over, then removed
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.1.2"
+MIN_APP_VERSION = "1.0.0"
 PROTOCOL_VERSION = 2
 
 # Custom RFCOMM service UUID. The Android app connects with this same UUID.
@@ -58,10 +59,15 @@ DEFAULTS = {
     "calendar_notice": 10,        # minutes before an event at which the devices show a notice (0: none)
     "ha_url": "", "ha_token": "", "ha_entities": [],   # Home Assistant
     "obs_enabled": False, "obs_url": "ws://127.0.0.1:4455", "obs_password": "",
+    "mixer_enabled": True,        # per-app audio mixer (pycaw)
+    "dev_enabled": True, "dev_repos": [], "dev_ports": [], "dev_docker": True,   # Dev / Git / Ports / Docker widget
+    "notes_enabled": True, "notes_path": "",      # Local quick notes file (default: %APPDATA%\SideDeckHub\notes.md)
+    "feed_urls": [],              # RSS / Atom feed URLs
+    "ticker_items": [], "ticker_currency": "USD", # Market / crypto / FX ticker (e.g. BTC, ETH, EUR/USD)
     "ai_usage": True,             # Claude Code / Codex usage from their local files
     "api_enabled": True, "api_port": 47802, "api_token": "",   # local API (token made on first start)
     "claude_ask": True, "claude_ask_timeout": 60,              # Claude Code permission prompts on the phone
-    "update_check": True, "update_latest": {},
+    "update_check": True, "update_latest": {}, "update_etag": "",
     "steam_info": True,           # the Steam game running now (from Steam's registry keys)
     "history": True,              # keep 2 h of the sensors phones watch, so charts start full
     "alert_rules": [],            # alerts: sensor above/below a value for a while -> message and/or macro
@@ -81,7 +87,7 @@ DEFAULTS = {
 
 # Settings > System > Back up the settings: what a settings file leaves out (this PC's own state: its approved
 # devices, window, places found, update notes) and what it carries only when asked (keys and passwords)
-EXPORT_SKIP = ("devices", "removed_devices", "mode_rule_state", "update_latest", "weather_geo", "win_w", "win_h")
+EXPORT_SKIP = ("devices", "removed_devices", "mode_rule_state", "update_latest", "update_etag", "weather_geo", "win_w", "win_h")
 EXPORT_SECRETS = ("ha_token", "obs_password", "api_token", "football_key")
 
 

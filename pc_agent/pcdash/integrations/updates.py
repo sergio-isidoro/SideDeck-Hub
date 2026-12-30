@@ -5,16 +5,22 @@ import logging
 import re
 import time
 
-from . import Worker, http_json
+from . import Worker, http_json, http_with_headers
 from ..config import APP_VERSION
+
+_ORIG_HTTP_JSON = http_json
 
 log = logging.getLogger(__name__)
 REPO = "sergio-isidoro/SideDeck-Hub"
 RELEASES = f"https://github.com/{REPO}/releases"
-RELEASES_API = f"https://api.github.com/repos/{REPO}/releases?per_page=10"
+RELEASES_API = f"https://api.github.com/repos/{REPO}/releases?per_page=20"
 DOWNLOAD_PREFIX = f"https://github.com/{REPO}/releases/download/"
 
 _ASSET_VER_RE = re.compile(r"(?<![0-9a-zA-Z])[vV]?(\d+(?:\.\d+){1,3})(?![0-9])")
+_TAG_COMPONENT_RES = {
+    "pc": re.compile(r"(?<![0-9a-zA-Z])pc[-_]?[vV]?(\d+(?:\.\d+){1,3})(?![0-9])", re.IGNORECASE),
+    "app": re.compile(r"(?<![0-9a-zA-Z])app[-_]?[vV]?(\d+(?:\.\d+){1,3})(?![0-9])", re.IGNORECASE),
+}
 
 
 def _ver(s):
@@ -26,6 +32,26 @@ def _asset_version(name):
     stem = re.sub(r"\.(exe|apk)$", "", str(name or ""), flags=re.IGNORECASE)
     m = _ASSET_VER_RE.search(stem)
     return m.group(1) if m else ""
+
+
+def _tag_component_version(tag, component):
+    """Extracts a component version from a tag (e.g. pc-1.1.1-app-1.1.0, 'pc' -> '1.1.1')."""
+    regex = _TAG_COMPONENT_RES.get(str(component or "").lower())
+    if not regex:
+        return ""
+    m = regex.search(str(tag or ""))
+    return m.group(1) if m else ""
+
+
+def _tag_version_for_pc(tag):
+    """Resolves the PC agent version from a release tag, supporting combined tags like
+    'pc-1.1.1-app-1.1.0' and legacy tags like 'v1.1.0', while ignoring app-only tags."""
+    pc_ver = _tag_component_version(tag, "pc")
+    if pc_ver:
+        return pc_ver
+    if _tag_component_version(tag, "app"):
+        return ""
+    return _asset_version(tag)
 
 
 def _trusted_assets(raw_assets):
@@ -51,6 +77,8 @@ def _find_exe_asset(assets, fallback_version=""):
         if not str(url).startswith(DOWNLOAD_PREFIX) or not str(sha_url or "").startswith(DOWNLOAD_PREFIX):
             continue
         ver = _asset_version(name) or str(fallback_version or "").strip()
+        if not ver:
+            continue
         ver_tuple = _ver(ver)
         if best_name is None or ver_tuple > best_tuple:
             best_name, best_ver, best_tuple = name, ver, ver_tuple
@@ -59,7 +87,8 @@ def _find_exe_asset(assets, fallback_version=""):
 
 def pick_latest_release(releases, current_version=None, now=None):
     """Selects the latest published release that carries a valid SideDeck*.exe + .sha256,
-    comparing by the .exe file's own version (not just the release tag)."""
+    comparing by the .exe file's own version and falling back to the 'pc-<ver>' part of
+    combined tags like 'pc-1.1.1-app-1.1.0' (or legacy 'v1.1.0' tags)."""
     cur = APP_VERSION if current_version is None else current_version
     checked = int(time.time()) if now is None else int(now)
     items = [releases] if isinstance(releases, dict) else (releases or [])
@@ -72,7 +101,7 @@ def pick_latest_release(releases, current_version=None, now=None):
         if rel.get("draft") or rel.get("prerelease"):
             continue
         tag = str(rel.get("tag_name") or "").strip()
-        tag_ver = tag.lstrip("vV").strip()
+        tag_ver = _tag_version_for_pc(tag)
         assets = _trusted_assets(rel.get("assets"))
         exe_name, exe_ver = _find_exe_asset(assets, fallback_version=tag_ver)
         if not exe_name or not exe_ver:
@@ -106,6 +135,22 @@ def pick_latest_release(releases, current_version=None, now=None):
     }
 
 
+def fetch_releases(etag=""):
+    """Fetches GitHub Releases metadata with optional ETag (If-None-Match).
+    Returns (releases_list_or_None_on_304, new_etag)."""
+    import json
+    hdrs = {"Accept": "application/vnd.github+json"}
+    if etag:
+        hdrs["If-None-Match"] = etag
+    status, body, resp_headers = http_with_headers(RELEASES_API, headers=hdrs)
+    new_etag = resp_headers.get("etag") or etag
+    if status == 304:
+        return None, new_etag
+    if status >= 400:
+        raise OSError(f"HTTP {status}: {body[:200]!r}")
+    return json.loads(body.decode("utf-8") or "null"), new_etag
+
+
 class UpdateWorker(Worker):
     name = "updates"
     period = 12 * 3600.0
@@ -118,10 +163,26 @@ class UpdateWorker(Worker):
         return bool(self.config["update_check"])
 
     def tick(self):
-        releases = http_json(RELEASES_API, headers={"Accept": "application/vnd.github+json"})
+        if http_json is not _ORIG_HTTP_JSON:
+            releases = http_json(RELEASES_API, headers={"Accept": "application/vnd.github+json"})
+            new_etag = self.config.get("update_etag") or ""
+        else:
+            releases, new_etag = fetch_releases(etag=self.config.get("update_etag") or "")
+        if releases is None:
+            cached = dict(self.config.get("update_latest") or {})
+            if cached:
+                cached["checked"] = int(time.time())
+                cached["newer"] = _ver(cached.get("version")) > _ver(APP_VERSION)
+                self.config["update_latest"] = cached
+            if new_etag and new_etag != self.config.get("update_etag"):
+                self.config["update_etag"] = new_etag
+            self.config.save()
+            return
         latest = pick_latest_release(releases, current_version=APP_VERSION)
         before = (self.config["update_latest"] or {}).get("version")
         self.config["update_latest"] = latest
+        if new_etag:
+            self.config["update_etag"] = new_etag
         self.config.save()
         if latest["newer"] and latest["version"] != before:
             log.info("New version available: %s (%s)", latest["version"], latest.get("asset") or "")

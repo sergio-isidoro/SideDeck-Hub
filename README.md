@@ -1,4 +1,4 @@
-# SideDeck Hub 1.1.1
+# SideDeck Hub 1.1.2
 [![Follow](https://img.shields.io/badge/Follow-%40sergio--isidoro-181717?style=for-the-badge&logo=github)](https://github.com/sergio-isidoro)
 
 Monitor a Windows PC from an Android phone in real time, over **Bluetooth or Wi-Fi**, and control the PC with buttons and macros, like a Stream Deck. Any browser on the same network (PC, tablet or phone) can also open the dashboard: see [Web dashboard](#web-dashboard).
@@ -90,6 +90,8 @@ The same dashboard in a browser, on a tablet or a phone, mostly in landscape. Th
 |---|---|
 | `pc_agent/` | Windows agent in Python: sensors, Bluetooth, web dashboard and Wi-Fi, actions and macros, and the desktop interface (WebView2) |
 | `android_app/` | Android app in Kotlin and Jetpack Compose, managed in Google AI Studio. See its [README](android_app/README.md) |
+| `builders/` | Build and release scripts: `build_EXE.bat`, `build_APK.bat`, `prepare_release.py` / `.bat` |
+| `release/` | Local output folder for the 4 GitHub Release artifacts (`.exe`, `.exe.sha256`, `.apk`, `.apk.sha256`; ignored by Git) |
 | `pc_agent/pcdash/webclient/` | Web dashboard served by the agent to browsers (HTML, CSS and JavaScript, no build step) |
 | `PROTOCOL.md` | [Protocol v2](PROTOCOL.md): compact and delta frames, phone approval, and actions |
 | `THIRD_PARTY_NOTICES.md`, `pc_agent/licenses/` | What the exe carries and under which licenses, with their texts (`pc_agent/tools/licenses.py` writes them) |
@@ -371,7 +373,7 @@ curl -X POST http://127.0.0.1:47802/api/notify -H "Authorization: Bearer TOKEN" 
 
 | Request | Body | Result |
 |---|---|---|
-| `GET /api/ping` | | `{"ok": true, "agent": "1.1.1"}` |
+| `GET /api/ping` | | `{"ok": true, "agent": "1.1.2"}` |
 | `POST /api/push` | `{"id", "value", "name", "unit", "group", "min", "max"}`, or `{"values": [...]}` (up to 100) | Sensor `api.<id>`, in the catalog like any other, so any widget can show it |
 | `POST /api/notify` | `{"title", "text", "level"}`, level `info`, `ok`, `warn` or `crit` | A message on every phone and browser |
 | `POST /api/claude/permission` | The input of Claude Code's `PermissionRequest` hook | The hook's answer (used by the script above) |
@@ -404,7 +406,7 @@ Besides CPU, RAM, GPU, disks and network, the agent reports:
 
 ## Android app
 
-The app is in `android_app/`, and the ready-to-install APK in `android_app/dist/`. See its [README](android_app/README.md) for installing, connecting, what it shows and building it.
+The app is in `android_app/`, and built APKs are copied to `release/`. See its [README](android_app/README.md) for installing, connecting, what it shows and building it.
 
 ## Development
 
@@ -416,10 +418,12 @@ py -3.12 -m venv .venv
 .venv\Scripts\pythonw pc_agent\run_agent.pyw
 ```
 
-Build `pc_agent\dist\SideDeck_Hub_V<version>.exe` and its `.sha256` (it includes the files in `pc_agent\vendor`). [packaging/README.md](packaging/README.md) explains how to publish a release, with winget and Scoop manifests:
+Build `release\SideDeck_Hub_V<pc-version>.exe` + `.sha256`, `release\SideDeck_Hub_V<app-version>.apk` + `.sha256`, and verify the combined release tag (`pc-<pc>-app-<app>`). [packaging/README.md](packaging/README.md) explains how to publish a release, with winget and Scoop manifests:
 
 ```bash
-pc_agent\build_exe.bat
+builders\build_EXE.bat
+builders\build_APK.bat
+builders\prepare_release.bat --sync-manifests
 ```
 
 Environment variables for testing:
@@ -447,7 +451,7 @@ Take the README screenshots again (demo mode, an isolated settings folder; needs
 Try demo mode without touching your settings:
 
 ```bash
-set APPDATA=%TEMP%\pcdash-demo && set PCDASH_INSTANCE=_demo && pc_agent\dist\SideDeck_Hub_V1.1.1.exe --demo --no-elevate
+set APPDATA=%TEMP%\pcdash-demo && set PCDASH_INSTANCE=_demo && release\SideDeck_Hub_V1.1.2.exe --demo --no-elevate
 ```
 
 ## License

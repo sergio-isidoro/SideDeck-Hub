@@ -332,6 +332,20 @@ data class AppStrings(
     val updAllowInstall: String get() = more.updAllowInstall
     val updOpenSettings: String get() = more.updOpenSettings
     val updFailed: String get() = more.updFailed
+    val compatUpdateApp: String get() = more.compatUpdateApp
+    val compatUpdatePc: String get() = more.compatUpdatePc
+    val wtMixer: String get() = more.wtMixer
+    val wtFps: String get() = more.wtFps
+    val wtObs: String get() = more.wtObs
+    val wtBatteries: String get() = more.wtBatteries
+    val wtPrivacy: String get() = more.wtPrivacy
+    val wtHa: String get() = more.wtHa
+    val wtDev: String get() = more.wtDev
+    val wtNotes: String get() = more.wtNotes
+    val wtWorldClock: String get() = more.wtWorldClock
+    val wtFeed: String get() = more.wtFeed
+    val wtTicker: String get() = more.wtTicker
+    val wtPower: String get() = more.wtPower
 }
 
 /** the newer texts (reminders, pictures, notes, alerts): apart, so AppStrings stays under the JVM's 255 parameter slots */
@@ -430,7 +444,21 @@ data class MoreStrings(
     val updLater: String = "Later",
     val updAllowInstall: String = "Allow installing apps from this source in Android settings to finish updating.",
     val updOpenSettings: String = "Allow installs",
-    val updFailed: String = "Update check failed"
+    val updFailed: String = "Update check failed",
+    val compatUpdateApp: String = "PC requires SideDeck Hub app v{v} or newer.",
+    val compatUpdatePc: String = "App requires PC Agent v{v} or newer (connected: v{cur}).",
+    val wtMixer: String = "Audio mixer",
+    val wtFps: String = "FPS & Frame-time",
+    val wtObs: String = "OBS Studio",
+    val wtBatteries: String = "Batteries",
+    val wtPrivacy: String = "On-Air / Privacy",
+    val wtHa: String = "Home Assistant",
+    val wtDev: String = "Dev monitor",
+    val wtNotes: String = "Quick notes",
+    val wtWorldClock: String = "World clock",
+    val wtFeed: String = "RSS feed",
+    val wtTicker: String = "Markets & FX",
+    val wtPower: String = "Power panel"
 )
 
 object StringsCatalog {
@@ -773,7 +801,13 @@ object StringsCatalog {
             updLater = "Later",
             updAllowInstall = "Allow installing apps from this source in Android settings to finish updating.",
             updOpenSettings = "Allow installs",
-            updFailed = "Update check failed"
+            updFailed = "Update check failed",
+            compatUpdateApp = "PC requires SideDeck Hub app v{v} or newer.",
+            compatUpdatePc = "App requires PC Agent v{v} or newer (connected: v{cur}).",
+            wtMixer = "Audio mixer", wtFps = "FPS & Frame-time", wtObs = "OBS Studio",
+            wtBatteries = "Batteries", wtPrivacy = "On-Air / Privacy", wtHa = "Home Assistant",
+            wtDev = "Dev monitor", wtNotes = "Quick notes", wtWorldClock = "World clock",
+            wtFeed = "RSS feed", wtTicker = "Markets & FX", wtPower = "Power panel"
         ),
 )
 
@@ -1084,7 +1118,13 @@ object StringsCatalog {
             updLater = "Mais tarde",
             updAllowInstall = "Permita instalar aplicações desta fonte nas definições do Android para concluir a atualização.",
             updOpenSettings = "Permitir instalação",
-            updFailed = "Falha ao verificar atualizações"
+            updFailed = "Falha ao verificar atualizações",
+            compatUpdateApp = "O PC requer a app SideDeck Hub v{v} ou mais recente.",
+            compatUpdatePc = "A app requer o PC Agent v{v} ou mais recente (ligado: v{cur}).",
+            wtMixer = "Misturador de áudio", wtFps = "FPS e Frame-time", wtObs = "OBS Studio",
+            wtBatteries = "Baterias", wtPrivacy = "On-Air / Privacidade", wtHa = "Home Assistant",
+            wtDev = "Monitor Dev", wtNotes = "Notas rápidas", wtWorldClock = "Relógio mundial",
+            wtFeed = "Feed RSS", wtTicker = "Mercados e câmbio", wtPower = "Painel de energia"
         ),
 )
 
@@ -1371,7 +1411,13 @@ object StringsCatalog {
             updLater = "Más tarde",
             updAllowInstall = "Permita instalar aplicaciones de esta fuente en los ajustes de Android para completar la actualización.",
             updOpenSettings = "Permitir instalación",
-            updFailed = "Error al buscar actualizaciones"
+            updFailed = "Error al buscar actualizaciones",
+            compatUpdateApp = "El PC requiere la app SideDeck Hub v{v} o posterior.",
+            compatUpdatePc = "La app requiere PC Agent v{v} o posterior (conectado: v{cur}).",
+            wtMixer = "Mezclador de audio", wtFps = "FPS y Frame-time", wtObs = "OBS Studio",
+            wtBatteries = "Baterías", wtPrivacy = "En directo / Privacidad", wtHa = "Home Assistant",
+            wtDev = "Monitor Dev", wtNotes = "Notas rápidas", wtWorldClock = "Reloj mundial",
+            wtFeed = "Feed RSS", wtTicker = "Mercados y divisas", wtPower = "Panel de energía"
         ),
 )
 
@@ -1641,7 +1687,13 @@ object StringsCatalog {
             updLater = "Plus tard",
             updAllowInstall = "Autorisez l'installation d'applications depuis cette source dans les paramètres Android pour terminer la mise à jour.",
             updOpenSettings = "Autoriser l'installation",
-            updFailed = "Échec de la vérification"
+            updFailed = "Échec de la vérification",
+            compatUpdateApp = "Le PC nécessite l'app SideDeck Hub v{v} ou plus récente.",
+            compatUpdatePc = "L'app nécessite PC Agent v{v} ou plus récent (connecté : v{cur}).",
+            wtMixer = "Mixeur audio", wtFps = "FPS et Frame-time", wtObs = "OBS Studio",
+            wtBatteries = "Batteries", wtPrivacy = "En direct / Confidentialité", wtHa = "Home Assistant",
+            wtDev = "Moniteur Dev", wtNotes = "Notes rapides", wtWorldClock = "Horloge mondiale",
+            wtFeed = "Flux RSS", wtTicker = "Marchés et devises", wtPower = "Panneau d'alimentation"
         ),
 )
 
@@ -1913,7 +1965,13 @@ object StringsCatalog {
             updLater = "Später",
             updAllowInstall = "Erlaube die Installation aus dieser Quelle in den Android-Einstellungen, um das Update abzuschließen.",
             updOpenSettings = "Installation erlauben",
-            updFailed = "Update-Prüfung fehlgeschlagen"
+            updFailed = "Update-Prüfung fehlgeschlagen",
+            compatUpdateApp = "Der PC erfordert die SideDeck Hub App v{v} oder neuer.",
+            compatUpdatePc = "Die App erfordert PC Agent v{v} oder neuer (verbunden: v{cur}).",
+            wtMixer = "Audiomixer", wtFps = "FPS & Frame-Time", wtObs = "OBS Studio",
+            wtBatteries = "Akkus", wtPrivacy = "On-Air / Datenschutz", wtHa = "Home Assistant",
+            wtDev = "Dev-Monitor", wtNotes = "Kurznotizen", wtWorldClock = "Weltuhr",
+            wtFeed = "RSS-Feed", wtTicker = "Märkte & Devisen", wtPower = "Energiefeld"
         ),
 )
 
@@ -2185,7 +2243,13 @@ object StringsCatalog {
             updLater = "Più tardi",
             updAllowInstall = "Consenti l'installazione di app da questa origine nelle impostazioni Android per completare l'aggiornamento.",
             updOpenSettings = "Consenti installazione",
-            updFailed = "Controllo aggiornamenti non riuscito"
+            updFailed = "Controllo aggiornamenti non riuscito",
+            compatUpdateApp = "Il PC richiede l'app SideDeck Hub v{v} o successiva.",
+            compatUpdatePc = "L'app richiede PC Agent v{v} o successivo (connesso: v{cur}).",
+            wtMixer = "Mixer audio", wtFps = "FPS e Frame-time", wtObs = "OBS Studio",
+            wtBatteries = "Batterie", wtPrivacy = "On-Air / Privacy", wtHa = "Home Assistant",
+            wtDev = "Monitor Dev", wtNotes = "Note rapide", wtWorldClock = "Orologio mondiale",
+            wtFeed = "Feed RSS", wtTicker = "Mercati e valute", wtPower = "Pannello energia"
         ),
 )
 }
@@ -2200,10 +2264,10 @@ fun ProvideStrings(langOverride: String?, content: @Composable () -> Unit) {
 
 /** the locale of these texts' language (dates as the web writes them, in the dashboard's language) */
 fun AppStrings.locale(): Locale = when (this) {
-    StringsCatalog.PT -> Locale("pt", "PT")
-    StringsCatalog.ES -> Locale("es", "ES")
-    StringsCatalog.FR -> Locale("fr", "FR")
-    StringsCatalog.DE -> Locale("de", "DE")
-    StringsCatalog.IT -> Locale("it", "IT")
+    StringsCatalog.PT -> Locale.Builder().setLanguage("pt").setRegion("PT").build()
+    StringsCatalog.ES -> Locale.Builder().setLanguage("es").setRegion("ES").build()
+    StringsCatalog.FR -> Locale.Builder().setLanguage("fr").setRegion("FR").build()
+    StringsCatalog.DE -> Locale.Builder().setLanguage("de").setRegion("DE").build()
+    StringsCatalog.IT -> Locale.Builder().setLanguage("it").setRegion("IT").build()
     else -> Locale.ENGLISH
 }

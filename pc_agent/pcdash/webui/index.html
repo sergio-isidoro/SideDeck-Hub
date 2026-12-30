@@ -432,9 +432,12 @@ body.ed-dragging .ed-pbar.on{display:flex}
     <section class="page" id="p-overview">
       <h1 data-t="nav.overview"></h1>
       <p class="sub" id="ovSub"></p>
-      <div class="card row" id="updBanner" style="display:none;gap:12px;margin-bottom:12px;border-color:var(--accent)"><b id="updText" style="flex:1"></b>
-        <button class="btn sm" onclick="api('open_url', S.update.url)" data-t="set.update_get"></button>
-        <button class="btn sm primary" id="updInstall" onclick="updateInstall()" data-t="set.update_install"></button></div>
+      <div class="card col" id="updBanner" style="display:none;gap:8px;margin-bottom:12px;border-color:var(--accent)">
+        <div class="row" style="gap:12px"><b id="updText" style="flex:1"></b>
+          <button class="btn sm" onclick="api('open_url', S.update.url)" data-t="set.update_get"></button>
+          <button class="btn sm primary" id="updInstall" onclick="updateInstall()" data-t="set.update_install"></button></div>
+        <div id="updProgWrap" style="display:none;height:6px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden"><div id="updProgBar" style="height:100%;width:0%;background:var(--accent);transition:width .15s"></div></div>
+      </div>
       <div id="pendingBox" class="col" style="gap:12px"></div>
       <div class="grid g2" style="margin-top:4px">
         <div class="card"><div class="row"><span class="ico" data-i="bluetooth"></span><b>Bluetooth</b><span class="spacer"></span><span class="pill" id="btPill">—</span></div>
@@ -627,6 +630,27 @@ body.ed-dragging .ed-pbar.on{display:flex}
           <b data-t="set.s_games"></b>
           <label class="switch"><input type="checkbox" data-k="steam_info"><span class="t"></span><span class="l"><span data-t="set.steam"></span><small data-t="set.steam_hint"></small></span></label>
         </div>
+        <div class="card col" data-tab="data" data-ci="tune" style="gap:10px">
+          <b data-t="set.s_mixer_notes"></b>
+          <label class="switch"><input type="checkbox" data-k="mixer_enabled"><span class="t"></span><span class="l"><span data-t="set.mixer"></span><small data-t="set.mixer_hint"></small></span></label>
+          <label class="switch"><input type="checkbox" data-k="notes_enabled"><span class="t"></span><span class="l"><span data-t="set.notes"></span><small data-t="set.notes_hint"></small></span></label>
+          <label class="f"><span data-t="set.notes_path"></span><input type="text" data-k="notes_path" placeholder="%APPDATA%\SideDeckHub\notes.md" spellcheck="false"></label>
+        </div>
+        <div class="card col" data-tab="data" data-ci="code" style="gap:10px">
+          <b data-t="set.s_dev"></b>
+          <label class="switch"><input type="checkbox" data-k="dev_enabled"><span class="t"></span><span class="l"><span data-t="set.dev"></span><small data-t="set.dev_hint"></small></span></label>
+          <label class="switch"><input type="checkbox" data-k="dev_docker"><span class="t"></span><span class="l"><span data-t="set.dev_docker"></span></span></label>
+          <label class="f"><span data-t="set.dev_repos"></span><textarea data-k="dev_repos" rows="2" style="flex:none;height:56px;resize:vertical" spellcheck="false" placeholder="C:\Projects\SideDeck"></textarea></label>
+          <label class="f"><span data-t="set.dev_ports"></span><textarea data-k="dev_ports" rows="2" style="flex:none;height:56px;resize:vertical" spellcheck="false" placeholder="3000 Web&#10;8080 API"></textarea></label>
+        </div>
+        <div class="card col" data-tab="data" data-ci="web" style="gap:10px">
+          <b data-t="set.s_feeds_ticker"></b>
+          <label class="f"><span data-t="set.feed_urls"></span><textarea data-k="feed_urls" rows="2" style="flex:none;height:56px;resize:vertical" spellcheck="false" placeholder="https://hnrss.org/frontpage"></textarea></label>
+          <div class="row" style="gap:10px;align-items:flex-start">
+            <label class="f" style="flex:2"><span data-t="set.ticker_items"></span><textarea data-k="ticker_items" rows="2" style="flex:none;height:56px;resize:vertical" spellcheck="false" placeholder="BTC&#10;ETH&#10;EUR/USD"></textarea></label>
+            <label class="f" style="flex:1"><span data-t="set.ticker_cur"></span><select data-k="ticker_currency"><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option></select></label>
+          </div>
+        </div>
         <div class="card col" data-tab="data" data-ci="sensors" style="gap:10px">
           <b data-t="set.s_history"></b>
           <label class="switch"><input type="checkbox" data-k="history"><span class="t"></span><span class="l"><span data-t="set.history"></span><small data-t="set.history_hint"></small></span></label>
@@ -749,12 +773,14 @@ body.ed-dragging .ed-pbar.on{display:flex}
       <div class="grid g2" style="margin-top:14px">
         <div class="card col" data-ci="download" style="gap:12px"><b data-t="ab.updates"></b>
           <div class="ab-upd unk" id="abUpd"><span class="dot"></span><span id="abUpdText"></span></div>
+          <div id="abUpdProgWrap" style="display:none;height:6px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden"><div id="abUpdProgBar" style="height:100%;width:0%;background:var(--accent);transition:width .15s"></div></div>
           <div class="muted small" id="abUpdSub"></div>
           <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:auto">
             <button class="btn sm primary" id="abCheck" onclick="aboutCheck()"><span class="ico" data-i="restart"></span><span data-t="ab.check"></span></button>
             <button class="btn sm primary" id="abInstall" style="display:none" onclick="updateInstall()"><span class="ico" data-i="download"></span><span data-t="set.update_install"></span></button>
             <button class="btn sm" onclick="ABOUT && api('open_url', ABOUT.releases)"><span data-t="ab.releases"></span></button></div></div>
-        <div class="card col" data-ci="cpu" style="gap:6px"><b data-t="ab.pc"></b><table class="ab-kv"><tbody id="abPc"></tbody></table></div>
+        <div class="card col" data-ci="cpu" style="gap:8px"><b data-t="ab.pc"></b><table class="ab-kv"><tbody id="abPc"></tbody></table>
+          <div class="row" style="margin-top:auto"><button class="btn sm" id="abCopyDiag" onclick="copyDiagnostics()"><span class="ico" data-i="copy"></span><span data-t="ab.copy_diag"></span></button></div></div>
         <div class="card col" data-ci="apps" style="gap:6px"><b data-t="ab.included"></b><table class="ab-kv"><tbody id="abInc"></tbody></table></div>
         <div class="card col" data-ci="link" style="gap:12px"><b data-t="ab.links"></b>
           <div class="row" style="gap:8px;flex-wrap:wrap">
@@ -1531,14 +1557,16 @@ async function certReset(){
 }
 
 /* ---------- dashboard editor: the device's own screen and grid, edited here, sent back ---------- */
-const ED_GROUPS = [['g.sensors',['VALUE','GAUGE','BAR','CHART','HARDWARE','NETWORK','STORAGE','PROCESSES']],
-  ['g.control',['BUTTON','SLIDER','MEDIA','NOWPLAYING']], ['g.info',['CLOCK','MONTH','WEATHER','CALENDAR','FOOTBALL','AI','STATUS']],
-  ['g.tools',['POMODORO','TIMER','CHECKLIST','REMINDER','IMAGE','EMPTY']], ['g.pc',['SWITCHER','RECENT','CLIPBOARD','QUEUE']]];
+const ED_GROUPS = [['g.sensors',['VALUE','GAUGE','BAR','CHART','HARDWARE','NETWORK','STORAGE','PROCESSES','FPS','BATTERIES']],
+  ['g.control',['BUTTON','SLIDER','MEDIA','NOWPLAYING','MIXER','OBS','HA','POWER']], ['g.info',['CLOCK','WORLDCLOCK','MONTH','WEATHER','CALENDAR','FOOTBALL','AI','STATUS','FEED','TICKER']],
+  ['g.tools',['POMODORO','TIMER','CHECKLIST','REMINDER','NOTES','IMAGE','EMPTY']], ['g.pc',['SWITCHER','RECENT','CLIPBOARD','QUEUE','PRIVACY','DEV']]];
 const ED_NEEDS = {VALUE:['s',1], GAUGE:['s',1], BAR:['s',4], CHART:['s',6], BUTTON:['a',1], SLIDER:['a',1]};
 const ED_ICON = {VALUE:'sensors', GAUGE:'sensors', BAR:'sensors', CHART:'sensors', HARDWARE:'cpu', NETWORK:'web', STORAGE:'save',
   PROCESSES:'apps', BUTTON:'bolt', SLIDER:'volume', MEDIA:'music', NOWPLAYING:'music', CLOCK:'clock', WEATHER:'cloud',
   CALENDAR:'calendar', AI:'code', STATUS:'sensors', POMODORO:'timer', CHECKLIST:'check', REMINDER:'notifications', IMAGE:'image', EMPTY:'note', DECK:'apps',
-  MONTH:'calendar', TIMER:'hourglass', QUEUE:'queue', CLIPBOARD:'clipboard', RECENT:'history', SWITCHER:'layers', FOOTBALL:'ball'};
+  MONTH:'calendar', TIMER:'hourglass', QUEUE:'queue', CLIPBOARD:'clipboard', RECENT:'history', SWITCHER:'layers', FOOTBALL:'ball',
+  MIXER:'volume', FPS:'game', OBS:'videocam', BATTERIES:'bolt', PRIVACY:'shield', HA:'home', DEV:'terminal', NOTES:'note',
+  WORLDCLOCK:'clock', FEED:'web', TICKER:'chart', POWER:'power'};
 const ED_COLORS = ['#22c55e','#eab308','#3b82f6','#f97316','#06b6d4','#8b5cf6','#ec4899','#14b8a6'];
 /** a widget's colour: 0-7 the palette, 8 black, 9 white, 10-14 the dashboard's custom ones (the same in every mode) */
 function edPal(){ const m = ED && ED.modes.find(x => x.palette && x.palette.some(Boolean)); return (m && m.palette) || []; }
@@ -1634,7 +1662,36 @@ function paletteEq(box, hex, txt, ok) {
 
 const ED_BIG = {CHART:[2,2], PROCESSES:[2,2], HARDWARE:[2,1], NETWORK:[2,1], STORAGE:[2,1], CALENDAR:[2,2], WEATHER:[2,2],
   AI:[2,2], NOWPLAYING:[2,1], MEDIA:[2,1], CHECKLIST:[2,2], REMINDER:[2,1], IMAGE:[2,2], EMPTY:[2,1], CLOCK:[2,1], STATUS:[2,1],
-  MONTH:[2,2], TIMER:[1,1], QUEUE:[2,2], CLIPBOARD:[2,2], RECENT:[2,2], SWITCHER:[2,1], FOOTBALL:[3,3]};
+  MONTH:[2,2], TIMER:[1,1], QUEUE:[2,2], CLIPBOARD:[2,2], RECENT:[2,2], SWITCHER:[2,1], FOOTBALL:[3,3],
+  MIXER:[2,2], FPS:[2,1], OBS:[2,2], BATTERIES:[2,1], PRIVACY:[2,1], HA:[2,2], DEV:[2,2], NOTES:[2,2],
+  WORLDCLOCK:[2,1], FEED:[2,2], TICKER:[2,1], POWER:[2,1]};
+const ED_DEF_CFG = {
+  MIXER: {maxApps:'4', showMaster:'1', filter:''},
+  FPS: {targetFps:'60', showGraph:'1', showGame:'1'},
+  OBS: {showScenes:'1', showAudio:'1', showReplay:'1'},
+  BATTERIES: {lowPct:'20', showPc:'1', showBt:'1'},
+  PRIVACY: {onAirLabel:'ON AIR', showMicBtn:'1', showLock:'1'},
+  HA: {entities:'', cols:'2', showSensors:'1'},
+  DEV: {showRepos:'1', showPorts:'1', showDocker:'1'},
+  NOTES: {fontSize:'md', editable:'1', maxLines:'12'},
+  WORLDCLOCK: {zones:'Lisbon=Europe/Lisbon,New York=America/New_York,Tokyo=Asia/Tokyo', format24:'1', showDate:'1'},
+  FEED: {maxItems:'6', rotateSec:'0', sourceFilter:''},
+  TICKER: {symbols:'', compact:'0', showChange:'1'},
+  POWER: {buttons:'lock,monitor,sleep,restart', confirmAll:'0', cols:'2'},
+};
+function edCfg(k, v){
+  const w = edMode().widgets[ED.sel]; if (!w) return;
+  w.cfg = Object.assign({}, ED_DEF_CFG[w.type] || {}, w.cfg || {});
+  w.cfg[k] = typeof v === 'boolean' ? (v ? '1' : '0') : String(v);
+  edRender();
+}
+function edPowerBtnToggle(btnKey, checked){
+  const w = edMode().widgets[ED.sel]; if (!w) return;
+  const cur = String((w.cfg && w.cfg.buttons) || ED_DEF_CFG.POWER.buttons).split(',').map(x => x.trim()).filter(Boolean);
+  const all = ['lock','monitor','sleep','signout','restart','shutdown'];
+  const next = all.filter(k => k === btnKey ? checked : cur.includes(k));
+  edCfg('buttons', (next.length ? next : ['lock']).join(','));
+}
 /** the smallest a type may be (columns, rows) */
 const ED_MIN = {FOOTBALL:[3,3]};
 let ED = null, edView = 'device', edTimer = null, edDragState = null, edPvDoc = null;
@@ -2323,6 +2380,31 @@ function edProps(){
       <label class="f"><span>${T('ed.fb_first')}</span><select onchange="edFb('tab', this.value)">${all.map(t => `<option value="${t}" ${g.tab === t ? 'selected' : ''}>${T('ed.fb_' + t)}</option>`).join('')}</select></label>
       <div class="muted small">${T('ed.fb_hint')}</div>`;
   }
+  if (ED_DEF_CFG[w.type]){
+    const cg = Object.assign({}, ED_DEF_CFG[w.type], w.cfg || {});
+    const on = k => cg[k] !== '0' && cg[k] !== 'false';
+    const cTxt = (k, lbl, ph = '') => `<label class="f"><span>${esc(lbl)}</span><input type="text" value="${esc(cg[k] ?? '')}" placeholder="${esc(ph)}" onchange="edCfg('${k}', this.value)"></label>`;
+    const cNum = (k, lbl, min, max) => `<label class="f"><span>${esc(lbl)}</span><input type="number" min="${min}" max="${max}" value="${esc(cg[k] ?? min)}" onchange="edCfg('${k}', Math.max(${min}, Math.min(${max}, +this.value || ${min})))"></label>`;
+    const cChk = (k, lbl) => `<label class="row small" style="gap:7px"><input type="checkbox" ${on(k) ? 'checked' : ''} onchange="edCfg('${k}', this.checked)"><span>${esc(lbl)}</span></label>`;
+    if (w.type === 'MIXER') html += cNum('maxApps', 'Max apps', 1, 12) + cTxt('filter', 'Filter by app name', 'Spotify') + cChk('showMaster', 'Show master volume');
+    if (w.type === 'FPS') html += cNum('targetFps', 'Target FPS', 15, 500) + cChk('showGraph', 'Show frame-time graph') + cChk('showGame', 'Show game name');
+    if (w.type === 'OBS') html += cChk('showScenes', 'Show scene buttons') + cChk('showAudio', 'Show audio mute buttons') + cChk('showReplay', 'Show replay buffer button');
+    if (w.type === 'BATTERIES') html += cNum('lowPct', 'Low battery threshold (%)', 5, 50) + cChk('showPc', 'Show PC battery') + cChk('showBt', 'Show Bluetooth batteries');
+    if (w.type === 'PRIVACY') html += cTxt('onAirLabel', 'Active label', 'ON AIR') + cChk('showMicBtn', 'Show mic mute button') + cChk('showLock', 'Show screen-locked badge');
+    if (w.type === 'HA') html += cTxt('entities', 'Entities filter (comma-separated)', 'light.office,switch.desk') + cNum('cols', 'Columns', 1, 4) + cChk('showSensors', 'Show read-only sensors');
+    if (w.type === 'DEV') html += cChk('showRepos', 'Show Git repos') + cChk('showPorts', 'Show local ports') + cChk('showDocker', 'Show Docker containers');
+    if (w.type === 'NOTES') html += `<label class="f"><span>Font size</span><select onchange="edCfg('fontSize', this.value)">${['sm','md','lg'].map(x => `<option value="${x}" ${cg.fontSize === x ? 'selected' : ''}>${x.toUpperCase()}</option>`).join('')}</select></label>` + cNum('maxLines', 'Max visible lines', 2, 40) + cChk('editable', 'Allow editing from devices');
+    if (w.type === 'WORLDCLOCK') html += cTxt('zones', 'Zones (Label=IANA_TZ,...)', 'Lisbon=Europe/Lisbon,Tokyo=Asia/Tokyo') + cChk('format24', '24-hour clock') + cChk('showDate', 'Show date');
+    if (w.type === 'FEED') html += cNum('maxItems', 'Max items', 1, 20) + cNum('rotateSec', 'Auto-rotate seconds (0 = list)', 0, 120) + cTxt('sourceFilter', 'Source filter');
+    if (w.type === 'TICKER') html += cTxt('symbols', 'Symbols filter (comma-separated)', 'BTC,ETH,EUR/USD') + cChk('compact', 'Compact layout') + cChk('showChange', 'Show 24h change');
+    if (w.type === 'POWER'){
+      const activeBtns = String(cg.buttons || '').split(',').map(x => x.trim());
+      const allBtns = [['lock','Lock'],['monitor','Screen off'],['sleep','Sleep'],['signout','Sign out'],['restart','Restart'],['shutdown','Shut down']];
+      html += `<div class="f"><span>Buttons</span><div class="row" style="gap:4px 12px;flex-wrap:wrap">${allBtns.map(([k, l]) =>
+        `<label class="check"><input type="checkbox" ${activeBtns.includes(k) ? 'checked' : ''} onchange="edPowerBtnToggle('${k}', this.checked)"> ${esc(l)}</label>`).join('')}</div></div>`
+        + cNum('cols', 'Columns', 1, 4) + cChk('confirmAll', 'Require confirmation for all buttons');
+    }
+  }
   if (w.type === 'QUEUE') html += `<div class="muted small">${T('ed.q_hint')}</div>`;
   if (w.type === 'IMAGE'){
     const g = Object.assign({ids:[], every:5, fit:'cover', fx:'fade', play:true, gif:true}, w.img || {});
@@ -2444,6 +2526,7 @@ function edSample(type, i){
   if (type === 'TIMER') w.tmr = {mode:'down', min:5};
   if (type === 'RECENT') w.rec = {show:'all'};
   if (type === 'FOOTBALL') w.fb = {tabs:['game','today','table','next'], tab:'game'};
+  if (ED_DEF_CFG[type]) w.cfg = Object.assign({}, ED_DEF_CFG[type]);
   return w;
 }
 /* "Add a widget": by group or all, with a search; each type in a card of the same size, drawn as the
@@ -2536,6 +2619,7 @@ function edNew(type){
   if (type === 'TIMER') w.tmr = {mode:'down', min:5};
   if (type === 'RECENT') w.rec = {show:'all'};
   if (type === 'FOOTBALL') w.fb = {tabs:['game','today','table','next'], tab:'game'};
+  if (ED_DEF_CFG[type]) w.cfg = Object.assign({}, ED_DEF_CFG[type]);
   // in each frame shown: the first empty place it fits on the page (or the screen) you are looking at,
   // or the first one after it. The others keep their places.
   for (const fw of Object.values(ED.frames)){
@@ -2743,10 +2827,24 @@ function alertAdd(){
 }
 function alertDel(i){ alertCollect(); AL.rules.splice(i, 1); renderAlerts(); }
 async function alertSave(){ alertCollect(); const r = await api('save_alerts', AL.rules); if (r){ AL = r; renderAlerts(); toast(T('c.saved'), true); } }
+let _lastUpdDlState = 'idle';
 async function updateInstall(){
-  const b = $('updInstall'); b.disabled = true; toast(T('set.update_dl'), true);
-  const r = await api('update_install'); b.disabled = false;
-  if (r) toast(r.msg, r.ok);
+  const b = $('updInstall'), ab = $('abInstall');
+  if (b) b.disabled = true;
+  if (ab) ab.disabled = true;
+  const r = await api('update_install');
+  if (r && r.ok) toast(r.msg, true);
+  else {
+    if (b) b.disabled = false;
+    if (ab) ab.disabled = false;
+    if (r) toast(r.msg, false);
+  }
+}
+async function copyDiagnostics(){
+  const r = await api('diagnostics_report');
+  if (!r || !r.ok || !r.text) return;
+  try { await navigator.clipboard.writeText(r.text); } catch (e) {}
+  toast(T('ab.diag_copied'), true);
 }
 
 /* ---------- about ---------- */
@@ -2755,8 +2853,11 @@ async function loadAbout(){
   const a = await api('about'); if (!a) return; ABOUT = a;
   $('abVer').textContent = T('ab.version', {v:a.version});
   renderAboutUpdate(a.update);
+  const inst = a.install || {};
   const kv = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`;
   $('abPc').innerHTML = kv(T('ab.windows'), esc(a.windows)) + kv(T('ab.admin'), T(a.admin ? 'ab.yes' : 'ab.no'))
+    + kv(T('ab.pawnio'), T(inst.pawnio ? 'ab.yes' : 'ab.no'))
+    + kv(T('ab.presentmon'), T(inst.presentmon ? 'ab.yes' : 'ab.no'))
     + kv(T('nav.sensors'), a.sensors);
   $('abInc').innerHTML = [['PresentMon 2.6.0', 'Intel · MIT', 'ab.c_fps'], ['PawnIO', 'namazso · GPL-2.0+ · pawnio.eu', 'ab.c_drv'],
       ['LibreHardwareMonitor', 'MPL-2.0', 'ab.c_lhm'], ['Open-Meteo', 'CC BY 4.0', 'ab.c_wx']]
@@ -2770,12 +2871,17 @@ async function loadAbout(){
 }
 function renderAboutUpdate(u){
   if (!$('abUpd')) return;
+  const dl = (S && S.update_dl) || {};
+  const downloading = dl.state === 'downloading';
+  const pct = Math.max(0, Math.min(100, Math.round((dl.progress || 0) * 100)));
   const newer = !!(u && u.newer), known = !!(u && u.version);
   $('abUpd').className = 'ab-upd ' + (newer ? 'new' : known ? '' : 'unk');
-  $('abUpdText').textContent = newer ? T('set.update_new', {v:u.version}) : known ? T('ab.latest') : T('ab.never');
+  $('abUpdText').textContent = downloading ? T('set.update_pct', {pct}) : newer ? T('set.update_new', {v:u.version}) : known ? T('ab.latest') : T('ab.never');
   const auto = T(ABOUT && ABOUT.update_check ? 'ab.auto_on' : 'ab.auto_off');
   $('abUpdSub').textContent = (u && u.checked ? T('ab.checked', {when:new Date(u.checked * 1000).toLocaleString(LANG)}) + ' · ' : '') + auto;
-  $('abInstall').style.display = newer ? '' : 'none';
+  if ($('abInstall')){ $('abInstall').style.display = newer ? '' : 'none'; $('abInstall').disabled = downloading; }
+  if ($('abUpdProgWrap')) $('abUpdProgWrap').style.display = downloading ? '' : 'none';
+  if ($('abUpdProgBar')) $('abUpdProgBar').style.width = pct + '%';
 }
 async function aboutCheck(){
   const b = $('abCheck'); b.disabled = true; $('abUpdText').textContent = T('ab.checking');
@@ -2801,8 +2907,20 @@ async function loadIntegrations(){
 }
 function renderUpdate(){
   const u = S.update, el = $('updBanner'); if (!el) return;
-  el.style.display = u ? '' : 'none';
-  if (u) $('updText').textContent = T('set.update_new', {v: u.version});
+  const dl = S.update_dl || {};
+  const downloading = dl.state === 'downloading';
+  const pct = Math.max(0, Math.min(100, Math.round((dl.progress || 0) * 100)));
+  if (dl.state && dl.state !== _lastUpdDlState){
+    if (dl.state === 'done') toast(dl.msg || T('set.update_install'), true);
+    else if (dl.state === 'error') toast(dl.msg || T('c.error'), false);
+    _lastUpdDlState = dl.state;
+  }
+  el.style.display = (u || downloading) ? '' : 'none';
+  if (u || downloading) $('updText').textContent = downloading ? T('set.update_pct', {pct}) : T('set.update_new', {v: u.version});
+  if ($('updInstall')) $('updInstall').disabled = downloading;
+  if ($('updProgWrap')) $('updProgWrap').style.display = downloading ? '' : 'none';
+  if ($('updProgBar')) $('updProgBar').style.width = pct + '%';
+  if (ABOUT && page === 'about') renderAboutUpdate(ABOUT.update);
 }
 
 /** an .ics file imported (Settings › Data): added to the calendars at once */

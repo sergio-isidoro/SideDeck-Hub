@@ -5,13 +5,14 @@ import itertools
 import json
 import logging
 import platform
+import re
 import socket
 import threading
 import time
 
 from .bt_sdp import SdpRecord, radio_state
 from .collector import clamp_interval
-from .config import APP_VERSION, PROTOCOL_VERSION, SERVICE_UUID, display_host
+from .config import APP_VERSION, MIN_APP_VERSION, PROTOCOL_VERSION, SERVICE_UUID, display_host
 from .i18n import phone_language, t
 from . import web
 
@@ -30,6 +31,21 @@ def _is_admin():
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
     except OSError:
         return False
+
+
+def _ver_tuple(v):
+    return tuple(int(x) for x in re.findall(r"\d+", str(v or ""))[:4]) or (0,)
+
+
+def _check_compat(app_version, min_pc_version, pc_version=APP_VERSION, min_app_version=MIN_APP_VERSION):
+    """Returns 'update_app', 'update_pc', or '' based on exchanged min versions."""
+    app_v = str(app_version or "").strip()
+    min_pc = str(min_pc_version or "").strip()
+    if app_v and min_app_version and _ver_tuple(app_v) < _ver_tuple(min_app_version):
+        return "update_app"
+    if min_pc and _ver_tuple(pc_version) < _ver_tuple(min_pc):
+        return "update_pc"
+    return ""
 
 
 def _round(v):
@@ -102,6 +118,9 @@ class ClientSession:
         self.device_id = None
         self.connected_at = time.time()
         self.proto = 1
+        self.app_version = ""
+        self.min_pc_version = ""
+        self.compat_warning = ""
         self.features = set()
         self.state = "hello"                # hello | pending | approved | denied
         self.interval_ms = 1000
@@ -141,6 +160,7 @@ class ClientSession:
 
     def _greet(self):
         self.send({"type": "hello", "proto": PROTOCOL_VERSION, "agent": APP_VERSION,
+                   "min_app_version": MIN_APP_VERSION,
                    "host": display_host(), "os": platform.platform(terse=True),
                    "admin": _is_admin(), "notes": self.collector.notes, "transport": self.kind,
                    "features": sorted(self.features), "t": int(time.time() * 1000)})
@@ -256,6 +276,12 @@ class ClientSession:
     def _on_hello(self, msg):
         self.device = msg.get("device") or self.device
         self.proto = int(msg.get("proto") or 1)
+        self.app_version = str(msg.get("app") or "").strip()
+        self.min_pc_version = str(msg.get("min_pc_version") or "").strip()
+        self.compat_warning = _check_compat(self.app_version, self.min_pc_version)
+        if self.compat_warning:
+            log.warning("%s: version compatibility warning (%s; app=%s min_pc=%s)",
+                        self.device, self.compat_warning, self.app_version or "?", self.min_pc_version or "?")
         self.features = set(msg.get("features") or []) & set(FEATURES)
         self.lang = phone_language(msg.get("lang"))
         # v1 apps have no device_id: identify them by the Bluetooth address / port
@@ -516,6 +542,7 @@ class ClientSession:
                 "state": self.state, "since": self.connected_at, "interval": self.interval_ms,
                 "sensors": len(self.ids), "frames": self.frames, "bytes": self.bytes_sent,
                 "proto": self.proto, "compact": self.compact, "rtt": self.rtt_ms,
+                "app_version": self.app_version, "compat_warning": self.compat_warning,
                 "modes": self.modes, "mode": self.active_mode, "screen": self.screen, "dash": "dash" in self.features}
 
 

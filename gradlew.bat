@@ -98,7 +98,7 @@ if defined APK_SRC (
     set /a HASH_COUNT+=1
 )
 
-for %%A in ("%ANDROID_DIR%\dist\*.apk" "%APP_HOME%\dist\*.apk") do (
+for %%A in ("%APP_HOME%\release\*.apk" "%ANDROID_DIR%\dist\*.apk" "%APP_HOME%\dist\*.apk") do (
     if exist "%%~fA" (
         call :write_sha256 "%%~fA"
         if !ERRORLEVEL! neq 0 goto fail

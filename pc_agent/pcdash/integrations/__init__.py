@@ -69,8 +69,9 @@ class Worker:
 USER_AGENT = "SideDeck-Hub"
 
 
-def http(url, data=None, headers=None, method=None, timeout=10):
-    """(status, body bytes) of an HTTP request. `data` may be bytes, str or a dict (sent as JSON)."""
+def http_with_headers(url, data=None, headers=None, method=None, timeout=10):
+    """(status, body bytes, lowercase response headers dict) of an HTTP request.
+    `data` may be bytes, str or a dict (sent as JSON)."""
     import json
     import urllib.error
     import urllib.request
@@ -84,9 +85,15 @@ def http(url, data=None, headers=None, method=None, timeout=10):
     req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, r.read(4_000_000)
+            return r.status, r.read(4_000_000), {k.lower(): v for k, v in r.headers.items()}
     except urllib.error.HTTPError as e:
-        return e.code, e.read(100_000)
+        return e.code, e.read(100_000), {k.lower(): v for k, v in (e.headers.items() if e.headers else ())}
+
+
+def http(url, data=None, headers=None, method=None, timeout=10):
+    """(status, body bytes) of an HTTP request. `data` may be bytes, str or a dict (sent as JSON)."""
+    status, body, _ = http_with_headers(url, data=data, headers=headers, method=method, timeout=timeout)
+    return status, body
 
 
 def http_json(url, **kw):
