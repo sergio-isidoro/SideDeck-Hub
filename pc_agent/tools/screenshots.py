@@ -270,7 +270,7 @@ def main():
         tools = wb.js("""(() => { const m = { id: uid(), name: 'This PC', widgets: [
             W('FOOTBALL', { cols: 3, rows: 3, color: 6, fb: { tabs: ['game', 'today', 'table', 'next'], tab: 'game' } }),
             W('MONTH', { cols: 2, rows: 2, color: 5 }), W('TIMER', { cols: 2, rows: 1, color: 3, tmr: { mode: 'down', min: 25 } }),
-            W('SWITCHER', { cols: 2, rows: 1, color: 2 }), W('RECENT', { cols: 3, rows: 2, color: 0, rec: { show: 'all' } }),
+            W('RECENT', { cols: 3, rows: 2, color: 0, rec: { show: 'all' } }),
             W('CLIPBOARD', { cols: 2, rows: 2, color: 4 })] }; S.modes.push(m); saveModes(); renderModes(); return m.id; })()""")
         wb.js("try { localStorage.removeItem('pcdash.fbtab'); } catch (e) {}")
         device(1180, 1180); wb.js("window.dispatchEvent(new Event('resize'))")      # (taller: the whole mode in sight)

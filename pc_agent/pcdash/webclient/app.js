@@ -90,7 +90,7 @@ function connect() {
   ws.onopen = () => {
     S.connected = true; S.lastN = -1; S.since = Date.now(); S.retry = 0;
     subKey = ''; S.ids = []; idx = new Map();   // a new connection needs a new subscribe
-    send({ type: 'hello', proto: 2, app: 'web-1.0', device: deviceName(), device_id: S.deviceId,
+    send({ type: 'hello', proto: 2, app: 'web-1.1.3', device: deviceName(), device_id: S.deviceId,
            features: ['compact', 'delta', 'actions', 'auth', 'token', 'profiles', 'modes', 'info', 'notify', 'ask', 'history', 'layouts', 'dash', 'view'], token: S.token || undefined, lang: lang() });
   };
   ws.onmessage = ev => { S.bytes.push([Date.now(), ev.data.length]); let m; try { m = JSON.parse(ev.data); } catch { return; } handle(m); };
@@ -878,8 +878,7 @@ function sampleWidget(type) {
     o.rems = [{ id: 'r', at: localIso(d), text: T('w.rem_sample'), before: 1440 }]; o.cols = 2; }
   if (type === 'TIMER') o.tmr = { mode: 'down', min: 5 };
   if (type === 'RECENT') { o.rec = { show: 'all' }; o.cols = 2; o.rows = 2; }
-  if (type === 'MONTH' || type === 'QUEUE' || type === 'CLIPBOARD') { o.cols = 2; o.rows = 2; }
-  if (type === 'SWITCHER') o.cols = 2;
+  if (type === 'MONTH' || type === 'CLIPBOARD') { o.cols = 2; o.rows = 2; }
   if (type === 'FOOTBALL') { o.cols = 3; o.rows = 3; o.fb = { tabs: ['game', 'today', 'table', 'next'], tab: 'game' }; }
   const defCfg = {
     MIXER: [{ maxApps: '4', showMaster: '1', filter: '' }, 2, 2],
@@ -992,7 +991,6 @@ function widgetDialog(orig) {
         <label class="f"><span>${T('e.fb_first')}</span><select id="fFbTab">${['game', 'today', 'table', 'next'].map(t => `<option value="${t}" ${g.tab === t ? 'selected' : ''}>${T('w.fb_' + t)}</option>`).join('')}</select></label>
         <div class="sub">${T('e.fb_hint')}</div>`;
     }
-    if (w.type === 'QUEUE') body += `<div class="sub">${T('e.q_hint')}</div>`;
     if (w.type === 'IMAGE') {
       const g = Object.assign({ ids: [], every: 5, fit: 'cover', fx: 'fade', play: true, gif: true }, w.img || {});
       const opt = (id, list, cur) => `<select id="${id}">${list.map(([v, l]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
@@ -1297,7 +1295,21 @@ function settingsDialog() {
         .map(m => Object.assign(m, { widgets: m.widgets.map(w => W(TYPES[w.type] ? w.type : 'EMPTY', w)) }));
       S.active = d.active && S.modes.some(m => m.id === d.active) ? d.active : S.modes[0].id;
       if (d.settings) Object.assign(S.settings, d.settings, { lang: S.settings.lang });
-      store.set('settings', S.settings); saveModes(); applySettings(); dlg.close(); renderModes(); render(); sendModes(); toast(T('st.imported'));
+      else if (d.view && typeof d.view === 'object') {
+        const v = d.view;
+        if (v.scroll === 'pages' || v.scroll === 'continuous') S.settings.scroll = v.scroll;
+        if (v.dir === 'h' || v.dir === 'v') S.settings.scrollDir = v.dir;
+        if (v.grid && typeof v.grid === 'object') {
+          const n = x => Math.max(0, Math.min(10, Math.round(+x || 0)));
+          const g = Object.fromEntries(['portrait', 'landscape'].filter(o => v.grid[o] && typeof v.grid[o] === 'object')
+            .map(o => [o, { cols: n(v.grid[o].cols), rows: n(v.grid[o].rows) }]));
+          if (Object.keys(g).length) S.settings.grid = Object.assign({}, S.settings.grid, g);
+        }
+        if ([80, 90, 100, 110, 125, 150].includes(+v.zoom)) S.settings.zoom = +v.zoom;
+        if ([250, 500, 1000, 2000, 5000].includes(+v.interval)) S.settings.interval = +v.interval;
+        if (v.theme === 'dark' || v.theme === 'light') S.settings.theme = v.theme;
+      }
+      store.set('settings', S.settings); saveModes(); applySettings(); subKey = ''; dlg.close(); renderModes(); render(); sendModes(); sendScreen(); toast(T('st.imported'));
     } catch { toast(T('st.bad_file'), true); }
   });
   f.querySelector('#sReset').addEventListener('click', () => { dlg.close(); confirmDlg(T('st.reset_q'), () => {

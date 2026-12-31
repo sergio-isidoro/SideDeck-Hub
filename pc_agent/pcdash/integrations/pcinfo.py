@@ -351,31 +351,3 @@ def demo_openable(items):
         _OPENABLE.clear()
         for x in items:
             _OPENABLE[x["id"]] = "demo:" + x["name"]
-
-
-# ---------------------------------------------------------------- virtual desktops
-def desktops():
-    """(how many virtual desktops, which one is shown, from 1), as Explorer keeps them in the registry"""
-    import winreg
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops") as k:
-            ids = winreg.QueryValueEx(k, "VirtualDesktopIDs")[0] or b""
-            try:
-                cur = winreg.QueryValueEx(k, "CurrentVirtualDesktop")[0] or b""
-            except OSError:
-                cur = b""
-    except OSError:
-        return 1, 1
-    parts = [ids[i:i + 16] for i in range(0, len(ids) - 15, 16)]
-    n = max(1, len(parts))
-    return n, (parts.index(cur) + 1) if cur in parts else 1
-
-
-class DesktopWorker(Worker):
-    """The "desktops" info block, for the Windows widget: {"count", "current"}."""
-    name = "desktops"
-    period = 1.0
-
-    def tick(self):
-        n, cur = desktops()
-        self.hub.set_info("desktops", {"count": n, "current": cur})

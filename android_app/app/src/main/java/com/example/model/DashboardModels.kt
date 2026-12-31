@@ -15,8 +15,6 @@ enum class WidgetType(val wireName: String, val category: WidgetCategory) {
     SLIDER("SLIDER", WidgetCategory.CONTROL),
     MEDIA("MEDIA", WidgetCategory.CONTROL),
     NOWPLAYING("NOWPLAYING", WidgetCategory.CONTROL),
-    QUEUE("QUEUE", WidgetCategory.CONTROL),
-    SWITCHER("SWITCHER", WidgetCategory.CONTROL),
     CLOCK("CLOCK", WidgetCategory.INFORMATION),
     MONTH("MONTH", WidgetCategory.INFORMATION),
     FOOTBALL("FOOTBALL", WidgetCategory.INFORMATION),

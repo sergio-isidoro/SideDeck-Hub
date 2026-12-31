@@ -43,6 +43,66 @@ NIIF_NOSOUND = 0x10
 _CPU_TEMP_PRIMARY_RE = re.compile(r"package|tctl", re.I)
 _CPU_TEMP_SECONDARY_RE = re.compile(r"tdie|average", re.I)
 _DISCRETE_GPU_RE = re.compile(r"nvidia|geforce|quadro|rtx|gtx|radeon\s+rx|\barc\b", re.I)
+
+_EDITOR_ZOOMS = (80, 90, 100, 110, 125, 150)
+_EDITOR_INTERVALS = (250, 500, 1000, 2000, 5000)
+
+
+def _clean_editor_view(data):
+    """Extracts dashboard view settings (scroll, dir, grid, zoom, interval, theme) from an
+    exported editor, web dashboard, or legacy screen-only JSON payload."""
+    if not isinstance(data, dict):
+        return None
+    candidates = [s for s in (data.get("view"), data.get("settings"), data.get("screen")) if isinstance(s, dict)]
+    if not candidates:
+        return None
+    out = {}
+
+    def _num(val):
+        if isinstance(val, bool) or val is None:
+            return None
+        try:
+            return float(val)
+        except (TypeError, ValueError):
+            return None
+
+    for s in candidates:
+        if "scroll" not in out and s.get("scroll") in ("pages", "continuous"):
+            out["scroll"] = s["scroll"]
+        if "dir" not in out:
+            d = s.get("dir") if s.get("dir") in ("h", "v") else s.get("scrollDir")
+            if d in ("h", "v"):
+                out["dir"] = d
+        if "grid" not in out and isinstance(s.get("grid"), dict):
+            g = {}
+            for o in ("portrait", "landscape"):
+                go = s["grid"].get(o)
+                if not isinstance(go, dict):
+                    continue
+                cn = _num(go.get("cols"))
+                rn = _num(go.get("rows"))
+                if cn is None and rn is None:
+                    continue
+                g[o] = {
+                    "cols": max(0, min(10, int(round(cn)))) if cn is not None else 0,
+                    "rows": max(0, min(10, int(round(rn)))) if rn is not None else 0,
+                }
+            if g:
+                out["grid"] = g
+        if "zoom" not in out:
+            z = _num(s.get("zoom"))
+            if z is not None and 50 <= z <= 200:
+                out["zoom"] = min(_EDITOR_ZOOMS, key=lambda x: abs(x - z))
+        if "interval" not in out:
+            iv = _num(s.get("interval"))
+            if iv is not None and 100 <= iv <= 10000:
+                out["interval"] = min(_EDITOR_INTERVALS, key=lambda x: abs(x - iv))
+        if "theme" not in out:
+            th = s.get("theme")
+            if isinstance(th, str) and th.strip().lower() in ("dark", "light"):
+                out["theme"] = th.strip().lower()
+
+    return out or None
 _IGPU_RE = re.compile(r"uhd|iris|vega|radeon\(tm\)\s+graphics", re.I)
 _GPU_SKIP_LOAD_RE = re.compile(r"fan|control|memory", re.I)
 _GPU_SKIP_TEMP_RE = re.compile(r"hot\s*spot|memory", re.I)
@@ -496,7 +556,7 @@ class Api:
             ok = ok2
         if any(c[k] != before[k] for k in restart_keys):
             self.restart_server()
-        if self._app.agent and any(c[k] != before_int[k] for k in INTEGRATION_KEYS):
+        if self._app.agent:
             self._app.agent.integrations_changed()
         log.info("Settings saved. %s", msg)
         return {"ok": ok, "msg": msg}
@@ -533,7 +593,8 @@ class Api:
             log.info("Settings: %s is not a settings file (%s)", path, e)
             return {"ok": False, "msg": t("set.io_bad")}
         c = self._app.config
-        lists = {k: vals.pop(k) for k in list(vals) if isinstance(vals[k], (list, dict)) and k not in ("calendar_urls", "ha_entities")}
+        lists = {k: vals.pop(k) for k in list(vals) if isinstance(vals[k], (list, dict))
+                 and k not in ("calendar_urls", "ha_entities", "dev_repos", "dev_ports", "feed_urls", "ticker_items")}
         for k, v in lists.items():
             c[k] = v
         res = self.save_settings(vals)           # (restarts the servers and refreshes the sources when needed)
@@ -663,15 +724,45 @@ class Api:
             return {}
         info = ag.hub.info
         w = info.get("weather") or {}
-        ai = (info.get("ai") or {}).get("claude") or {}
-        return {"media": (info.get("media") or {}).get("title"), "weather": w.get("place"),
-                "calendar": len((info.get("calendar") or {}).get("events") or []) if "calendar" in info else None,
-                "ha": len([s for s in ag.hub.sensors if s.startswith("ha.")]),
-                "obs": "obs.recording" in ag.hub.sensors, "ai": len(ai.get("sessions") or []) if ai else None,
-                "mixer": len((info.get("mixer") or {}).get("sessions") or []),
-                "feed": len((info.get("feed") or {}).get("items") or []),
-                "ticker": len((info.get("ticker") or {}).get("items") or []),
-                "workers": [w.name for w in ag.workers]}
+        ai_blk = info.get("ai") or {}
+        ai_cl = ai_blk.get("claude") or {}
+        ai_provs = [p.get("name") for p in (ai_blk.get("providers") or []) if p.get("name")]
+        if ai_cl:
+            ai_provs.insert(0, "Claude Code")
+        if ai_blk.get("codex"):
+            ai_provs.insert(1 if ai_cl else 0, "Codex")
+        dev = info.get("dev") or {}
+        notes = info.get("notes") or {}
+        feed_w = next((wk for wk in ag.workers if getattr(wk, "name", "") == "feed"), None)
+        ticker_w = next((wk for wk in ag.workers if getattr(wk, "name", "") == "ticker"), None)
+        mixer_blk = info.get("mixer") or {}
+        return {
+            "media": (info.get("media") or {}).get("title"),
+            "recent": len((info.get("recent") or {}).get("files") or []) + len((info.get("recent") or {}).get("folders") or []) + len((info.get("recent") or {}).get("apps") or []) if "recent" in info else None,
+            "clip": len((info.get("clip") or {}).get("items") or []) if "clip" in info else None,
+            "football": ((info.get("football") or {}).get("league") or {}).get("name"),
+            "weather": w.get("place"),
+            "calendar": len((info.get("calendar") or {}).get("events") or []) if "calendar" in info else None,
+            "ha": len([s for s in ag.hub.sensors if s.startswith("ha.")]) if ("ha" in info or any(s.startswith("ha.") for s in ag.hub.sensors)) else 0,
+            "ha_entities": len((info.get("ha") or {}).get("entities") or []),
+            "obs": "obs.recording" in ag.hub.sensors or "obs" in info,
+            "ai": len(ai_cl.get("sessions") or []) if ai_cl else None,
+            "ai_providers": ai_provs,
+            "steam": (info.get("game") or {}).get("name"),
+            "mixer": len(mixer_blk.get("sessions") or []) if "mixer" in info else None,
+            "mixer_master": (mixer_blk.get("master") or {}).get("vol") if "mixer" in info else None,
+            "notes_file": notes.get("file") if "notes" in info else None,
+            "notes_chars": len(notes.get("text") or "") if "notes" in info else None,
+            "dev_repos": len(dev.get("repos") or []) if "dev" in info else 0,
+            "dev_ports": len(dev.get("ports") or []) if "dev" in info else 0,
+            "dev_docker": len(dev.get("docker") or []) if "dev" in info else 0,
+            "feed": len((info.get("feed") or {}).get("items") or []),
+            "feed_error": getattr(feed_w, "last_error", "") if feed_w else "",
+            "ticker": len((info.get("ticker") or {}).get("items") or []),
+            "ticker_symbols": [it.get("label") or it.get("symbol") for it in ((info.get("ticker") or {}).get("items") or [])[:4]],
+            "ticker_error": getattr(ticker_w, "last_error", "") if ticker_w else "",
+            "workers": [wk.name for wk in ag.workers],
+        }
 
     def update_install(self):
         """Downloads the new version from GitHub in the background with progress, verifies SHA-256 and opens its installer."""
@@ -923,16 +1014,19 @@ class Api:
             if not isinstance(m, dict) or not isinstance(m.get("widgets", []), list):
                 continue
             out.append({"id": str(m.get("id") or ""), "name": str(m.get("name") or "Dashboard")[:30],
-                        "widgets": [w for w in m.get("widgets", []) if isinstance(w, dict) and isinstance(w.get("type"), str)][:200]})
+                        "widgets": [w for w in m.get("widgets", [])
+                                    if isinstance(w, dict) and isinstance(w.get("type"), str)
+                                    and w.get("type") not in ("QUEUE", "SWITCHER")][:200]})
             pal = m.get("palette")    # the five custom colours (#rrggbb or null), shared by every mode
             if isinstance(pal, list):
                 out[-1]["palette"] = [p if isinstance(p, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", p) else None for p in pal[:5]]
         if not out:
             return {"ok": False, "msg": t("ed.io_bad")}
         active = data.get("active") if isinstance(data, dict) else None
+        view = _clean_editor_view(data)
         log.info("Dashboard imported into editor from %s (%d modes)", path, len(out))
         return {"ok": True, "modes": out, "active": active if isinstance(active, str) else None,
-                "file": os.path.basename(path)}
+                "view": view, "file": os.path.basename(path)}
 
     def editor_view(self, key, view):
         """Scrolling of the device's dashboard (continuous / by page, vertical / horizontal) and its grid

@@ -31,8 +31,6 @@ data class WidgetLiveData(
     val mediaReady: Set<String> = emptySet(),         // the IMAGE widget's pictures already on the phone
     val clipInfo: ClipInfo? = null,
     val recentInfo: RecentInfo? = null,
-    val queueInfo: QueueInfo? = null,
-    val desktopsInfo: DesktopsInfo? = null,
     val footballInfo: FootballInfo? = null,
     val mixerInfo: MixerInfo? = null,
     val obsInfo: ObsInfo? = null,
@@ -84,10 +82,8 @@ fun widgetTypeDisplayName(type: WidgetType, strings: AppStrings): String = when 
     WidgetType.EMPTY -> strings.wtEmpty
     WidgetType.MONTH -> strings.wtMonth
     WidgetType.TIMER -> strings.wtTimer
-    WidgetType.QUEUE -> strings.wtQueue
     WidgetType.CLIPBOARD -> strings.wtClipboard
     WidgetType.RECENT -> strings.wtRecent
-    WidgetType.SWITCHER -> strings.wtSwitcher
     WidgetType.FOOTBALL -> strings.wtFootball
     WidgetType.MIXER -> strings.wtMixer
     WidgetType.FPS -> strings.wtFps
@@ -255,10 +251,8 @@ internal fun WidgetBodyContent(
         WidgetType.MONTH -> MonthWidgetContent(data, accent, heightDp, textScale, callbacks.enabled)
         WidgetType.TIMER -> TimerWidgetContent(widget, accent, widthDp, heightDp, textScale, callbacks.enabled,
             onUpdate = { callbacks.onUpdateTimer(widget.id, it) }, onDone = { callbacks.onTimerDone(widget.id) })
-        WidgetType.QUEUE -> QueueWidgetContent(data, accent, heightDp, textScale, callbacks.onRunAction, callbacks.enabled)
         WidgetType.CLIPBOARD -> ClipboardWidgetContent(data, accent, heightDp, textScale, callbacks.enabled) { callbacks.onPcRequest("pc.clip_set", it, "") }
         WidgetType.RECENT -> RecentWidgetContent(widget, data, accent, heightDp, textScale, callbacks.enabled) { id, name -> callbacks.onPcRequest("pc.open_recent", id, name) }
-        WidgetType.SWITCHER -> SwitcherWidgetContent(data, accent, heightDp, textScale, callbacks.onRunAction, callbacks.enabled)
         WidgetType.FOOTBALL -> FootballWidgetContent(widget, data, accent, textScale)
         WidgetType.MIXER -> MixerWidgetContent(widget, data, accent, textScale, callbacks)
         WidgetType.FPS -> FpsWidgetContent(widget, data, accent, textScale)

@@ -38,14 +38,18 @@ class Worker:
     def _run(self):
         self.setup()
         while not self._stop.is_set():
-            if self.enabled():
-                try:
+            try:
+                if self.enabled():
                     self.tick()
-                except Exception as e:  # noqa: BLE001
-                    log.debug("%s: %s", self.name, e, exc_info=True)
+                else:
+                    self.idle()
+            except Exception as e:  # noqa: BLE001
+                log.warning("%s worker error: %s", self.name, e)
+                log.debug("%s traceback", self.name, exc_info=True)
+                try:
                     self.failed(e)
-            else:
-                self.idle()
+                except Exception:  # noqa: BLE001
+                    pass
             self._wake.wait(self.period)
             self._wake.clear()
         self.teardown()
@@ -69,6 +73,25 @@ class Worker:
 USER_AGENT = "SideDeck-Hub"
 
 
+def _decode_body(body, headers):
+    enc = (headers.get("content-encoding") or "").lower().strip()
+    if not body or not enc:
+        return body
+    try:
+        if "gzip" in enc:
+            import gzip
+            return gzip.decompress(body)
+        if "deflate" in enc:
+            import zlib
+            try:
+                return zlib.decompress(body)
+            except zlib.error:
+                return zlib.decompress(body, -zlib.MAX_WBITS)
+    except Exception:  # noqa: BLE001
+        return body
+    return body
+
+
 def http_with_headers(url, data=None, headers=None, method=None, timeout=10):
     """(status, body bytes, lowercase response headers dict) of an HTTP request.
     `data` may be bytes, str or a dict (sent as JSON)."""
@@ -85,9 +108,11 @@ def http_with_headers(url, data=None, headers=None, method=None, timeout=10):
     req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, r.read(4_000_000), {k.lower(): v for k, v in r.headers.items()}
+            rh = {k.lower(): v for k, v in r.headers.items()}
+            return r.status, _decode_body(r.read(4_000_000), rh), rh
     except urllib.error.HTTPError as e:
-        return e.code, e.read(100_000), {k.lower(): v for k, v in (e.headers.items() if e.headers else ())}
+        rh = {k.lower(): v for k, v in (e.headers.items() if e.headers else ())}
+        return e.code, _decode_body(e.read(100_000), rh), rh
 
 
 def http(url, data=None, headers=None, method=None, timeout=10):

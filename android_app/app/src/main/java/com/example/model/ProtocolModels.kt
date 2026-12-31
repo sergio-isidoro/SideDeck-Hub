@@ -133,9 +133,30 @@ data class CodexInfo(
     val secondary: CodexLimit? = null
 )
 
+data class AiProviderSession(
+    val project: String,
+    val title: String,
+    val model: String = "",
+    val tokens: Long = 0L,
+    val last: Long = 0L,
+    val active: Boolean = false,
+    val working: Boolean = false
+)
+
+data class AiProviderInfo(
+    val id: String,
+    val name: String,
+    val status: String = "idle",
+    val detail: String = "",
+    val tokens: Long = 0L,
+    val msgs: Int = 0,
+    val sessions: List<AiProviderSession> = emptyList()
+)
+
 data class AiInfo(
     val claude: ClaudeInfo? = null,
     val codex: CodexInfo? = null,
+    val providers: List<AiProviderInfo> = emptyList(),
     val t: Long = 0L
 )
 
@@ -255,13 +276,6 @@ data class ClipInfo(val items: List<ClipItem> = emptyList())
 /** "recent": the PC's Quick access folders, recent files and programs; a device opens one by its id */
 data class RecentItem(val id: String, val name: String, val kind: String = "file", val where: String = "", val icon: String? = null)
 data class RecentInfo(val folders: List<RecentItem> = emptyList(), val files: List<RecentItem> = emptyList(), val apps: List<RecentItem> = emptyList())
-
-/** "queue": the media played on the PC before the one playing now (Windows gives no "next up") */
-data class QueueItem(val title: String, val artist: String = "", val app: String = "")
-data class QueueInfo(val items: List<QueueItem> = emptyList())
-
-/** "desktops": how many virtual desktops the PC has, and which one is shown (from 1) */
-data class DesktopsInfo(val count: Int = 1, val current: Int = 1)
 
 /** "football": the chosen league and team (Settings > Data > Football on the PC), from ESPN */
 data class FbSide(val id: String = "", val name: String = "", val abbr: String = "", val score: String? = null, val logo: String? = null)

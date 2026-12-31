@@ -21,31 +21,15 @@ def test_kind_by_extension():
     assert pcinfo._kind("x/thing.bin") == "file"
 
 
-def test_media_history_keeps_the_tracks_played_before():
-    hub = Hub()
-    w = MediaWorker.__new__(MediaWorker)
-    w.hub = hub
-    song = lambda t: {"title": t, "artist": "A", "app": "Spotify"}
-    w._remember(song("One"))
-    w._remember(song("One"))
-    w._remember(song("Two"))
-    w._remember(song("Three"))
-    assert [x["title"] for x in hub.info["queue"]["items"]] == ["Two", "One"]
-    w._remember(song("One"))                      # played again: it leaves the list's older place
-    assert [x["title"] for x in hub.info["queue"]["items"]] == ["Three", "Two"]
-
-
 def test_hidden_widget_actions_are_not_in_the_list():
     from pcdash.actions.engine import BUILTINS
     assert "pc.open_recent" not in BUILTINS and "pc.clip_set" not in BUILTINS
 
 
-def test_window_actions_and_desktops():
+def test_window_actions_exist():
     from pcdash.actions.engine import BUILTINS
     for aid in ("sys.next_app", "sys.desktop_next", "sys.desktop_prev", "sys.task_view"):
         assert aid in BUILTINS
-    n, cur = pcinfo.desktops()
-    assert n >= 1 and 1 <= cur <= n
 
 
 def test_football_event_parsing():

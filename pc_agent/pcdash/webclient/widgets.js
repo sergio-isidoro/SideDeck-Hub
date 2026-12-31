@@ -179,8 +179,8 @@ const FIT_DROP = {
   MEDIA: ['input[type=range]', '.wh'], NOWPLAYING: ['.np-prog', '.np-t .ap', '.wh', '.np-t .ar', '.np .art'],
   POMODORO: ['.pomo-l', '.wh', '.pomo-b'], WEATHER: ['.wx-x', '*.wx-r', '.wx-days', '.wx-l', '.wh'], CHECKLIST: ['.chk-add', '.wh'],
   REMINDER: ['.rm-add', '.wh'], IMAGE: [], EMPTY: ['.chk-add', '.wh'],
-  MONTH: ['.wh', '.mo-h'], TIMER: ['.pomo-l', '.wh', '.pomo-b'], QUEUE: ['.q-btns', '.wh', '.q-now .art', '.q-k'],
-  CLIPBOARD: ['.clip-send', '.wh'], RECENT: ['.wh'], SWITCHER: ['.swt-t', '.wh'], FOOTBALL: ['.wh'],
+  MONTH: ['.wh', '.mo-h'], TIMER: ['.pomo-l', '.wh', '.pomo-b'],
+  CLIPBOARD: ['.clip-send', '.wh'], RECENT: ['.wh'], FOOTBALL: ['.wh'],
   MIXER: ['.wh'], FPS: ['.fps-g', '.wh'], OBS: ['.obs-aud', '.wh'], BATTERIES: ['.wh'], PRIVACY: ['.prv-b', '.wh'],
   HA: ['.wh'], DEV: ['.wh'], NOTES: ['.nt-ft', '.wh'], WORLDCLOCK: ['.wh'], FEED: ['.wh'], TICKER: ['.wh'], POWER: ['.wh'],
 };
@@ -825,7 +825,7 @@ function widgetSensors(w, ctx) {
       ['bat.level', 'bat.plugged', 'bat.time'].forEach(id => out.add(id));
       for (const id of ctx.catalog.keys()) if (/^bt\..+\.battery$/.test(id)) out.add(id);
       break;
-    case 'PRIVACY': ['privacy.camera', 'privacy.mic', 'audio.mic_mute', 'session.locked'].forEach(id => out.add(id)); break;
+    case 'PRIVACY': ['privacy.camera', 'privacy.mic', 'audio.mic_mute', 'sys.locked'].forEach(id => out.add(id)); break;
   }
   for (const id of w.actions || []) { const a = ctx.action(id); if (a && a.state) out.add(a.state); }
   return out;

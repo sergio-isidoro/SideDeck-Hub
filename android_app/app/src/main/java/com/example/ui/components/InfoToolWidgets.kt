@@ -492,6 +492,38 @@ fun AiWidgetContent(
                 GradientProgressBar(fraction = (lim.used / 100.0).toFloat().clampTo(0f, 1f), accentColor = accent, height = 6.dp)
             }
         }
+        ai.providers.forEach { prov ->
+            val pDot = when (prov.status) {
+                "working" -> colors.ok
+                "active" -> colors.warn
+                else -> colors.dim
+            }
+            val rightTxt = if (prov.tokens > 0L) {
+                "${Formatters.formatCompactTokens(prov.tokens)} ${strings.tokensLabel}"
+            } else {
+                prov.detail.ifBlank { prov.status }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(pDot))
+                Spacer(Modifier.width(6.dp))
+                WebLineText(prov.name, rowSp, colors.text, Modifier.weight(1f), weight = FontWeight.Bold, lineHeight = lh)
+                Spacer(Modifier.width(8.dp))
+                WebLineText(rightTxt, smallSp, colors.dim, lineHeight = lh, numeric = true)
+            }
+            if (!compact) {
+                prov.sessions.take(2).forEach { s ->
+                    val sDot = when { s.working -> colors.ok; s.active -> colors.warn; else -> colors.dim }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(sDot))
+                        Spacer(Modifier.width(8.dp))
+                        WebLineText(
+                            listOf(s.project, s.title).filter { it.isNotBlank() }.joinToString(" · "),
+                            smallSp, colors.dim, Modifier.weight(1f), lineHeight = lh
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

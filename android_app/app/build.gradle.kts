@@ -16,8 +16,8 @@ android {
     applicationId = "io.github.sergioisidoro.sidedeckhub"
     minSdk = 24
     targetSdk = 36
-    versionCode = 233   // (only goes up: the numbering restarted at 1.0.0, after 2.3.0)
-    versionName = "1.1.1"
+    versionCode = 234   // (only goes up: the numbering restarted at 1.0.0, after 2.3.0)
+    versionName = "1.1.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -117,7 +117,7 @@ val repoRootDir = if (rootProject.projectDir.name == "android_app") {
 } else {
   rootProject.projectDir
 }
-val distApkFileName = "SideDeck_Hub_V${android.defaultConfig.versionName ?: "1.1.1"}.apk"
+val distApkFileName = "SideDeck_Hub_V${android.defaultConfig.versionName ?: "1.1.2"}.apk"
 val distApkTarget = repoRootDir.resolve("release/$distApkFileName")
 
 val copyDebugApkToDist = tasks.register<CopyApkToDistTask>("copyDebugApkToDist") {

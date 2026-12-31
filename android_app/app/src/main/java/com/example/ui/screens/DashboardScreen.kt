@@ -108,8 +108,6 @@ fun DashboardScreen(
     val mediaReady by repository.mediaReady.collectAsStateWithLifecycle()
     val clipInfo by repository.clipInfo.collectAsStateWithLifecycle()
     val recentInfo by repository.recentInfo.collectAsStateWithLifecycle()
-    val queueInfo by repository.queueInfo.collectAsStateWithLifecycle()
-    val desktopsInfo by repository.desktopsInfo.collectAsStateWithLifecycle()
     val footballInfo by repository.footballInfo.collectAsStateWithLifecycle()
     val mixerInfo by repository.mixerInfo.collectAsStateWithLifecycle()
     val obsInfo by repository.obsInfo.collectAsStateWithLifecycle()
@@ -125,7 +123,7 @@ fun DashboardScreen(
     val liveData = remember(
         catalog, catalogMap, actionsMap, sensorValues, histories, procs,
         mediaInfo, weatherInfo, calendarInfo, aiInfo, gameInfo, pcHello,
-        diagnostics, pomodoroState, mediaReady, clipInfo, recentInfo, queueInfo, desktopsInfo, footballInfo,
+        diagnostics, pomodoroState, mediaReady, clipInfo, recentInfo, footballInfo,
         mixerInfo, obsInfo, haInfo, devInfo, notesInfo, feedInfo, tickerInfo
     ) {
         WidgetLiveData(
@@ -146,8 +144,6 @@ fun DashboardScreen(
             mediaReady = mediaReady,
             clipInfo = clipInfo,
             recentInfo = recentInfo,
-            queueInfo = queueInfo,
-            desktopsInfo = desktopsInfo,
             footballInfo = footballInfo,
             mixerInfo = mixerInfo,
             obsInfo = obsInfo,
