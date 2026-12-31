@@ -55,21 +55,6 @@ class MediaWorker(Worker):
     def tick(self):
         data = self._loop.run_until_complete(self._read())
         self.hub.set_info("media", data)
-        self._remember(data)
-
-    def _remember(self, data):
-        """The tracks played before this one (Windows' media sessions give no "next up"): the "queue" block."""
-        hist = getattr(self, "_hist", None)
-        if hist is None:
-            hist = self._hist = []
-        cur = (data["title"], data["artist"], data["app"]) if data else None
-        if cur == getattr(self, "_cur", None):
-            return
-        prev, self._cur = getattr(self, "_cur", None), cur
-        if prev:
-            hist[:] = [{"title": prev[0], "artist": prev[1], "app": prev[2], "t": int(time.time() * 1000)}] +                 [x for x in hist if (x["title"], x["artist"]) not in (prev[:2], cur[:2] if cur else None)]
-            del hist[10:]
-        self.hub.set_info("queue", {"items": list(hist)})
 
     async def _read(self):
         from winrt.windows.media.control import \

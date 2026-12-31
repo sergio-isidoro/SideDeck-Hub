@@ -52,8 +52,14 @@ class HomeAssistantWorker(Worker):
         ordered = self._entities()
         wanted = set(ordered)
         summaries = []
+        errors = []
         for ent in ordered:
-            st = http_json(_url(self.config, f"/api/states/{ent}"), headers=_headers(self.config))
+            try:
+                st = http_json(_url(self.config, f"/api/states/{ent}"), headers=_headers(self.config))
+            except Exception as e:  # noqa: BLE001
+                errors.append(f"{ent}: {e}")
+                log.warning("Home Assistant entity %s failed: %s", ent, e)
+                continue
             state = str(st.get("state", ""))
             attrs = st.get("attributes") or {}
             domain = ent.split(".", 1)[0].lower() if "." in ent else ""
@@ -83,6 +89,8 @@ class HomeAssistantWorker(Worker):
         for sid in [s for s in list(self.hub.sensors) if s.startswith("ha.") and s[3:] not in wanted]:
             self.hub.remove(sid)
         self.hub.set_info("ha", {"entities": summaries} if summaries else None)
+        if not summaries and errors:
+            raise RuntimeError("; ".join(errors[:2]))
 
     def failed(self, error):
         log.info("Home Assistant unavailable: %s", error)

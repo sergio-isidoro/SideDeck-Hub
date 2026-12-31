@@ -34,7 +34,12 @@ def _is_admin():
 
 
 def _ver_tuple(v):
-    return tuple(int(x) for x in re.findall(r"\d+", str(v or ""))[:4]) or (0,)
+    nums = [int(x) for x in re.findall(r"\d+", str(v or ""))[:4]]
+    if not nums:
+        return (0, 0, 0)
+    while len(nums) < 3:
+        nums.append(0)
+    return tuple(nums)
 
 
 def _check_compat(app_version, min_pc_version, pc_version=APP_VERSION, min_app_version=MIN_APP_VERSION):

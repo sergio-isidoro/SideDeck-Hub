@@ -8,7 +8,7 @@ How to publish a combined release for both the Windows PC Agent and the Android 
    ```powershell
    builders\prepare_release.bat --sync-manifests
    ```
-4. Create a GitHub Release with that combined tag (for example `pc-1.1.2-app-1.1.1`) and attach all 4 files from `release\`.
+4. Create a GitHub Release with that combined tag (for example `pc-1.1.3-app-1.1.2`) and attach all 4 files from `release\`.
    - The PC Agent updater resolves the `.exe` filename version (falling back to `pc-<version>` in the tag) and requires the matching `.sha256`.
    - The Android App updater resolves the `.apk` filename version (falling back to `app-<version>` in the tag) and requires the matching `.sha256`.
 5. Optional, for package managers:
@@ -18,8 +18,8 @@ How to publish a combined release for both the Windows PC Agent and the Android 
 Users check a download with:
 
 ```powershell
-Get-FileHash .\SideDeck_Hub_V1.1.2.exe -Algorithm SHA256
-Get-FileHash .\SideDeck_Hub_V1.1.1.apk -Algorithm SHA256
+Get-FileHash .\SideDeck_Hub_V1.1.3.exe -Algorithm SHA256
+Get-FileHash .\SideDeck_Hub_V1.1.2.apk -Algorithm SHA256
 ```
 
 and compare it with the `.sha256` file of the release.

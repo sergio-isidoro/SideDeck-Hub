@@ -130,7 +130,7 @@ Object.assign(TYPES, {
       if (cl) {
         const b = cl.block;
         if (b) {
-          const pct = Math.min(100, 100 * (now - b.start) / (b.end - b.start));
+          const pct = Math.min(100, 100 * (now - b.start) / Math.max(1, b.end - b.start));
           html += `<div class="r"><b>Claude Code</b><span class="v">${bigNum(b.tokens)} <span class="dim small">tokens</span></span></div>
             <div class="bar" title="${esc(T('w.ai_block'))}"><i style="width:${pct}%"></i></div>
             <div class="r small"><span class="n dim">${T('w.ai_reset', { t: dur((b.end - now) / 1000) })}</span><span class="v dim">${bigNum(cl.burn)}/min</span></div>`;
@@ -148,6 +148,16 @@ Object.assign(TYPES, {
         for (const [k, name] of [['primary', T('w.codex_5h')], ['secondary', T('w.codex_week')]]) {
           if (!cx[k]) continue;
           html += `<div class="r small"><span class="n">Codex · ${name}</span><span class="v">${Math.round(cx[k].used)}%</span></div><div class="bar"><i style="width:${Math.min(100, cx[k].used)}%"></i></div>`;
+        }
+      }
+      for (const p of (d.providers || [])) {
+        const pst = p.status === 'working' ? 'ok' : p.status === 'active' ? 'wait' : '';
+        const right = p.tokens ? `${bigNum(p.tokens)} <span class="dim small">tok</span>` : esc(p.detail || p.status || '');
+        html += `<div class="r small" style="margin-top:4px"><span class="dot ${pst}"></span><b>${esc(p.name)}</b><span class="v dim">${right}</span></div>`;
+        for (const s of (p.sessions || []).slice(0, Math.max(1, w.rows - 1))) {
+          const st = s.working ? 'ok' : s.active ? 'wait' : '';
+          html += `<div class="r small ai-s"><span class="dot ${st}"></span><span class="n">${esc(s.project || p.name)}${s.title ? ` <span class="dim">· ${esc(s.title)}</span>` : ''}</span>
+            <span class="v dim">${s.tokens ? bigNum(s.tokens) : s.last ? dur((now - s.last) / 1000) : ''}</span></div>`;
         }
       }
       box.innerHTML = html || `<div class="sub">${T('w.ai_none')}</div>`;
@@ -331,28 +341,6 @@ Object.assign(TYPES, {
     };
   } },
 
-  /* Windows: the next program (Alt+Tab) and the virtual desktops (before / after, which one of how many) */
-  SWITCHER: { needs: null, build(w, body, ctx) {
-    body.innerHTML = `<div class="swt"><button type="button" class="act main swt-app" data-a="sys.next_app">${icon('layers')}<span></span></button>
-      <div class="swt-d"><button type="button" class="act swt-b" data-a="sys.desktop_prev">${icon('chev_left')}</button>
-      <div class="swt-l"><b class="num swt-n"></b><span class="sub swt-t"></span></div>
-      <button type="button" class="act swt-b" data-a="sys.desktop_next">${icon('chev_right')}</button></div></div>`;
-    const app = body.querySelector('.swt-app span'), n = body.querySelector('.swt-n'), tl = body.querySelector('.swt-t');
-    const bs = [...body.querySelectorAll('.swt-b')];
-    body.querySelector('.swt').addEventListener('click', e => {
-      const b = e.target.closest('[data-a]'); if (!b || b.disabled || S.editing || EMBED) return;
-      e.stopPropagation(); const a = ctx.action(b.dataset.a); if (a) ctx.run(a);
-    });
-    return c => {
-      const a = c.action('sys.next_app'); app.textContent = a ? a.name : T('w.sw_app');
-      const d = c.data('desktops'), cnt = d ? d.count : 0, cur = d ? d.current : 0;
-      n.textContent = d ? `${cur} / ${cnt}` : '';
-      tl.textContent = !d ? T('w.sw_desk') : cnt < 2 ? T('w.sw_one') : T('w.sw_desk');
-      bs.forEach((b, i) => { b.disabled = !c.action(b.dataset.a) || (d && cnt < 2) || (d && (i ? cur >= cnt : cur <= 1)); });
-      return '';
-    };
-  } },
-
   /* the month: its days in a grid (today in the widget's colour, a dot on days with calendar events); ‹ › go to the
      months before and after, a tap on the month's name comes back to this one */
   MONTH: { needs: null, build(w, body, ctx) {
@@ -439,34 +427,6 @@ Object.assign(TYPES, {
       body.classList.toggle('running', run);
       body.querySelectorAll('[data-p="-"],[data-p="+"]').forEach(b => { b.disabled = run; });
       return doneAt && Date.now() - doneAt < 15000 ? 'crit' : '';
-    };
-  } },
-
-  /* the media playing on the PC and the ones played before it (Windows gives no "next up"), with the media keys */
-  QUEUE: { needs: null, build(w, body, ctx) {
-    body.innerHTML = `<div class="q-now"><img class="art" alt=""><div class="np-t"><span class="q-k sub"></span><b class="tt"></b><span class="sub ar"></span></div></div>
-      <div class="rows q-list"></div><div class="media q-btns"></div>`;
-    const art = body.querySelector('.art'), tt = body.querySelector('.tt'), ar = body.querySelector('.ar'), qk = body.querySelector('.q-k');
-    const list = body.querySelector('.q-list'), btnBox = body.querySelector('.q-btns'), ids = ['media.prev', 'media.play_pause', 'media.next'];
-    let key = null, lk = null, artSrc;
-    art.addEventListener('error', () => { art.hidden = true; });
-    return c => {
-      const k = ids.map(id => (c.action(id) ? 1 : 0)).join('');
-      if (k !== key) { key = k; btnBox.innerHTML = ''; ids.forEach(id => btnBox.appendChild(actionButton(c.action(id), c, id === 'media.play_pause' ? 'main' : ''))); }
-      const m = c.data('media'), q = c.data('queue');
-      qk.textContent = m ? (m.playing ? T('w.q_now') : T('w.q_paused')) + (m.app ? ` · ${m.app}` : '') : '';
-      tt.textContent = m ? m.title : T('w.nothing'); ar.textContent = m ? m.artist || m.album || '' : '';
-      if (m && m.art !== artSrc) { artSrc = m.art; if (m.art) art.src = m.art; else art.removeAttribute('src'); }
-      art.hidden = !(m && m.art);
-      const items = (q && q.items) || [];
-      const l2 = JSON.stringify(items);
-      if (l2 !== lk) {
-        lk = l2;
-        list.innerHTML = (items.length ? `<div class="cal-day">${esc(T('w.q_before'))}</div>` : '') + items.map(x =>
-          `<div class="r q-it"><span class="q-ic">${icon('music')}</span><span class="n">${esc(x.title)}${x.artist ? ` <span class="dim">· ${esc(x.artist)}</span>` : ''}</span></div>`).join('');
-      }
-      body.classList.toggle('paused', !(m && m.playing));
-      return '';
     };
   } },
 
@@ -645,31 +605,41 @@ Object.assign(TYPES, {
     const maxApps = Math.max(1, Math.min(12, +(cfg.maxApps || 4)));
     const showMaster = _CFG_ON(cfg, 'showMaster', true);
     const flt = String(cfg.filter || '').trim().toLowerCase();
-    let lastSig = '';
+    let lastSig = '', dragging = false, holdUntil = 0;
     const el = h('<div class="mx-w"></div>'); body.appendChild(el);
+    el.addEventListener('pointerdown', e => { if (e.target.closest('input[type=range]')) dragging = true; });
+    const endDrag = () => { if (dragging) { dragging = false; holdUntil = Date.now() + 1200; } };
+    el.addEventListener('pointerup', endDrag);
+    el.addEventListener('pointercancel', endDrag);
     el.addEventListener('click', e => {
+      if (S.editing || EMBED) return;
       const b = e.target.closest('button[data-mute]'); if (!b) return;
+      e.stopPropagation();
       const name = b.dataset.mute;
       if (name === '__master__') runAction({ id: 'volume.mute' });
       else runAction({ id: 'pc.mixer_mute' }, name);
     });
     let dragT = 0;
     el.addEventListener('input', e => {
+      if (S.editing || EMBED) return;
       const inp = e.target.closest('input[data-app]'); if (!inp) return;
       const val = Math.round(+inp.value);
       const pv = inp.parentElement.querySelector('.mx-p'); if (pv) pv.textContent = val + '%';
+      holdUntil = Date.now() + 1200;
       const now = Date.now(); if (now - dragT < 120) return; dragT = now;
       if (inp.dataset.app === '__master__') runAction({ id: 'volume.set' }, val, true);
       else runAction({ id: 'pc.mixer_vol' }, inp.dataset.app + '|' + val, true);
     });
     el.addEventListener('change', e => {
+      if (S.editing || EMBED) return;
       const inp = e.target.closest('input[data-app]'); if (!inp) return;
       const val = Math.round(+inp.value);
+      dragging = false; holdUntil = Date.now() + 1200;
       if (inp.dataset.app === '__master__') runAction({ id: 'volume.set' }, val, true);
       else runAction({ id: 'pc.mixer_vol' }, inp.dataset.app + '|' + val, true);
     });
     return c => {
-      if (el.querySelector('input:active')) return;
+      if (dragging || Date.now() < holdUntil || el.querySelector('input:active')) return '';
       const d = c.data('mixer') || (_EMB() ? _SAMPLE_MIXER : null);
       if (!d) { if (lastSig !== 'none') { lastSig = 'none'; el.innerHTML = `<div class="sub">${esc(T('w.no_data'))}</div>`; } return ''; }
       let rows = [];
@@ -730,7 +700,9 @@ Object.assign(TYPES, {
     let lastSig = '';
     const el = h('<div class="obs-w"></div>'); body.appendChild(el);
     el.addEventListener('click', e => {
+      if (S.editing || EMBED) return;
       const b = e.target.closest('button[data-obs]'); if (!b) return;
+      e.stopPropagation();
       runAction({ id: 'pc.obs_cmd' }, b.dataset.obs);
     });
     return c => {
@@ -759,7 +731,7 @@ Object.assign(TYPES, {
     const showPc = _CFG_ON(cfg, 'showPc', true);
     const showBt = _CFG_ON(cfg, 'showBt', true);
     let lastSig = '';
-    const el = h('<div class="bat-w rows"></div>'); body.appendChild(el);
+    const el = h('<div class="bat-w"></div>'); body.appendChild(el);
     return c => {
       const items = [];
       if (showPc) {
@@ -798,12 +770,16 @@ Object.assign(TYPES, {
     const badge = body.querySelector('.prv-badge'), txt = body.querySelector('.prv-txt');
     const camEl = body.querySelector('.prv-cam'), micEl = body.querySelector('.prv-mic');
     const lckEl = body.querySelector('.prv-lck'), btn = body.querySelector('.prv-b');
-    if (btn) btn.addEventListener('click', () => runAction({ id: 'mic.mute' }));
+    if (btn) btn.addEventListener('click', e => { if (S.editing || EMBED) return; e.stopPropagation(); runAction({ id: 'mic.mute' }); });
+    let lastSig = '';
     return c => {
       const cam = (c.val('privacy.camera') ?? (_EMB() ? 1 : 0)) > 0.5;
       const mic = (c.val('privacy.mic') ?? (_EMB() ? 1 : 0)) > 0.5;
       const muted = (c.val('audio.mic_mute') ?? 0) > 0.5;
-      const locked = (c.val('session.locked') ?? 0) > 0.5;
+      const locked = (c.val('sys.locked') ?? 0) > 0.5;
+      const sig = `${+cam}${+mic}${+muted}${+locked}${onAirLabel}`;
+      if (sig === lastSig) return '';
+      lastSig = sig;
       const active = cam || mic;
       badge.className = 'prv-badge' + (active ? ' on' : '');
       txt.textContent = active ? onAirLabel : T('w.prv_idle');
@@ -823,7 +799,9 @@ Object.assign(TYPES, {
     let lastSig = '';
     const el = h(`<div class="ha-w" style="grid-template-columns:repeat(${cols},minmax(0,1fr))"></div>`); body.appendChild(el);
     el.addEventListener('click', e => {
+      if (S.editing || EMBED) return;
       const b = e.target.closest('button[data-ha]'); if (!b) return;
+      e.stopPropagation();
       runAction({ id: 'pc.ha_toggle' }, b.dataset.ha);
     });
     return c => {
@@ -848,10 +826,11 @@ Object.assign(TYPES, {
     const showPorts = _CFG_ON(cfg, 'showPorts', true);
     const showDocker = _CFG_ON(cfg, 'showDocker', true);
     let lastSig = '';
-    const el = h('<div class="dev-w rows"></div>'); body.appendChild(el);
+    const el = h('<div class="dev-w"></div>'); body.appendChild(el);
     el.addEventListener('click', e => {
-      const pu = e.target.closest('button[data-url]'); if (pu && pu.dataset.url) { runAction({ id: 'pc.open_url' }, pu.dataset.url); return; }
-      const pp = e.target.closest('button[data-path]'); if (pp && pp.dataset.path) runAction({ id: 'pc.open_path' }, pp.dataset.path);
+      if (S.editing || EMBED) return;
+      const pu = e.target.closest('button[data-url]'); if (pu && pu.dataset.url) { e.stopPropagation(); runAction({ id: 'pc.open_url' }, pu.dataset.url); return; }
+      const pp = e.target.closest('button[data-path]'); if (pp && pp.dataset.path) { e.stopPropagation(); runAction({ id: 'pc.open_path' }, pp.dataset.path); }
     });
     return c => {
       const d = c.data('dev') || (_EMB() ? _SAMPLE_DEV : null);
@@ -880,7 +859,9 @@ Object.assign(TYPES, {
       <div class="nt-ft"><span class="nt-fn dim"></span>${editable ? `<button type="button" class="nt-ed">${icon('edit')}</button>` : ''}</div></div>`;
     const tx = body.querySelector('.nt-tx'), fn = body.querySelector('.nt-fn'), ed = body.querySelector('.nt-ed');
     let lastText = '';
-    if (ed) ed.addEventListener('click', () => {
+    if (ed) ed.addEventListener('click', e => {
+      if (S.editing || EMBED) return;
+      e.stopPropagation();
       openDialog(T('t.NOTES'), `<textarea id="fNoteTxt" rows="8" style="width:100%;resize:vertical">${esc(lastText)}</textarea>`,
         [{ label: T('b.cancel') }, { label: T('b.save'), cls: 'primary', click: () => {
           runAction({ id: 'pc.notes_save' }, form.querySelector('#fNoteTxt').value);
@@ -906,8 +887,13 @@ Object.assign(TYPES, {
     const f24 = _CFG_ON(cfg, 'format24', true);
     const showDate = _CFG_ON(cfg, 'showDate', true);
     const el = h('<div class="wc-w"></div>'); body.appendChild(el);
+    let lastMin = -1;
     return c => {
-      const now = new Date(c.now || Date.now());
+      const ms = c.now || Date.now();
+      const curMin = Math.floor(ms / 30000);
+      if (curMin === lastMin) return '';
+      lastMin = curMin;
+      const now = new Date(ms);
       el.innerHTML = zones.map(z => {
         let tm = '—', dt = '';
         try {
@@ -926,15 +912,16 @@ Object.assign(TYPES, {
     const rotateSec = Math.max(0, Math.min(120, +(cfg.rotateSec || 0)));
     const srcFlt = String(cfg.sourceFilter || '').trim().toLowerCase();
     let lastSig = '', rotIdx = 0, lastRot = 0;
-    const el = h('<div class="fd-w rows"></div>'); body.appendChild(el);
+    const el = h('<div class="fd-w"></div>'); body.appendChild(el);
     el.addEventListener('click', e => {
-      const b = e.target.closest('button[data-link]'); if (b && b.dataset.link) runAction({ id: 'pc.open_url' }, b.dataset.link);
+      if (S.editing || EMBED) return;
+      const b = e.target.closest('button[data-link]'); if (b && b.dataset.link) { e.stopPropagation(); runAction({ id: 'pc.open_url' }, b.dataset.link); }
     });
     return c => {
       const d = c.data('feed') || (_EMB() ? _SAMPLE_FEED : null);
       if (!d || !(d.items || []).length) { if (lastSig !== 'none') { lastSig = 'none'; el.innerHTML = `<div class="sub">${esc(T('w.fd_off'))}</div>`; } return ''; }
       const list = d.items.filter(it => !srcFlt || (it.source || '').toLowerCase().includes(srcFlt)).slice(0, maxItems);
-      if (!list.length) { el.innerHTML = `<div class="sub">${esc(T('w.no_data'))}</div>`; return ''; }
+      if (!list.length) { if (lastSig !== 'empty') { lastSig = 'empty'; el.innerHTML = `<div class="sub">${esc(T('w.no_data'))}</div>`; } return ''; }
       if (rotateSec > 0) {
         const now = c.now || Date.now();
         if (now - lastRot >= rotateSec * 1000) { lastRot = now; rotIdx = (rotIdx + 1) % list.length; }
@@ -983,7 +970,9 @@ Object.assign(TYPES, {
       return `<button type="button" class="pw-b" data-pw="${k}" data-id="${id}">${icon(ico)}<span>${esc(lbl)}</span></button>`;
     }).join('');
     el.addEventListener('click', e => {
+      if (S.editing || EMBED) return;
       const b = e.target.closest('button[data-id]'); if (!b) return;
+      e.stopPropagation();
       const k = b.dataset.pw, id = b.dataset.id;
       const needConfirm = confirmAll || ['sleep', 'signout', 'restart', 'shutdown'].includes(k);
       runAction({ id, name: _PWR_MAP[k][2], confirm: needConfirm });
@@ -999,14 +988,14 @@ const TYPE_GROUPS = [
   ['g.control', ['BUTTON', 'SLIDER', 'MEDIA', 'NOWPLAYING', 'MIXER', 'OBS', 'HA', 'POWER']],
   ['g.info', ['CLOCK', 'WORLDCLOCK', 'MONTH', 'WEATHER', 'CALENDAR', 'FOOTBALL', 'AI', 'STATUS', 'FEED', 'TICKER']],
   ['g.tools', ['POMODORO', 'TIMER', 'CHECKLIST', 'REMINDER', 'NOTES', 'IMAGE', 'EMPTY']],
-  ['g.pc', ['SWITCHER', 'RECENT', 'CLIPBOARD', 'QUEUE', 'PRIVACY', 'DEV']],
+  ['g.pc', ['RECENT', 'CLIPBOARD', 'PRIVACY', 'DEV']],
 ];
 TYPE_ORDER.splice(0, TYPE_ORDER.length, ...TYPE_GROUPS.flatMap(g => g[1]));
 
 const TYPE_ICON = { PROCESSES: 'apps', BUTTON: 'bolt', SLIDER: 'tune', MEDIA: 'music', NOWPLAYING: 'headset', CLOCK: 'schedule',
   HARDWARE: 'cpu', NETWORK: 'wifi', STORAGE: 'save', STATUS: 'sensors', EMPTY: 'note', WEATHER: 'cloud', CALENDAR: 'calendar',
   AI: 'code', POMODORO: 'timer', CHECKLIST: 'bookmark', REMINDER: 'bell', IMAGE: 'image', DECK: 'apps',
-  MONTH: 'calendar', TIMER: 'hourglass', QUEUE: 'queue', CLIPBOARD: 'clipboard', RECENT: 'history', SWITCHER: 'layers', FOOTBALL: 'ball',
+  MONTH: 'calendar', TIMER: 'hourglass', CLIPBOARD: 'clipboard', RECENT: 'history', FOOTBALL: 'ball',
   MIXER: 'volume_up', FPS: 'game', OBS: 'videocam', BATTERIES: 'bolt', PRIVACY: 'shield', HA: 'home',
   DEV: 'terminal', NOTES: 'note', WORLDCLOCK: 'schedule', FEED: 'web', TICKER: 'chart', POWER: 'power' };
 const CAT_ICON = { CPU: 'cpu', GPU: 'gpu', RAM: 'memory', Network: 'web', Disk: 'save', Board: 'cpu', System: 'bolt',
@@ -1021,16 +1010,20 @@ function widgetIcon(w) {
   return TYPE_ICON[w.type] || 'bolt';
 }
 
-/* modes saved by older versions may have Stream Deck widgets: each of their actions becomes a button */
+/* modes saved by older versions may have Stream Deck, Stack, Queue or Switcher widgets: migrate/drop cleanly */
 function migrateModes(modes) {
   if (!Array.isArray(modes)) return modes;
+  const drop = new Set(['QUEUE', 'SWITCHER']);
   for (const m of modes) {
-    if (!Array.isArray(m.widgets) || !m.widgets.some(w => w.type === 'DECK' || w.type === 'STACK')) continue;
+    if (!Array.isArray(m.widgets)) continue;
+    if (!m.widgets.some(w => w.type === 'DECK' || w.type === 'STACK' || drop.has(w.type))) continue;
     // (a deck: a button per action; a stack, no longer a widget: its widgets, each one on its own)
-    m.widgets = m.widgets.flatMap(w => w.type === 'DECK'
-      ? (w.actions || []).map((id, i) => W('BUTTON', { actions: [id], color: w.color || 0, cols: 1, rows: 1 }))
-      : w.type === 'STACK' ? (w.children || []).filter(k => k && k.type && k.type !== 'STACK' && k.type !== 'DECK').map(k => W(k.type, Object.assign({}, k, { id: uid(), pos: undefined })))
-      : [w]);
+    m.widgets = m.widgets.flatMap(w => {
+      if (drop.has(w.type)) return [];
+      if (w.type === 'DECK') return (w.actions || []).map(id => W('BUTTON', { actions: [id], color: w.color || 0, cols: 1, rows: 1 }));
+      if (w.type === 'STACK') return (w.children || []).filter(k => k && k.type && k.type !== 'STACK' && k.type !== 'DECK' && !drop.has(k.type)).map(k => W(k.type, Object.assign({}, k, { id: uid(), pos: undefined })));
+      return [w];
+    });
   }
   return modes;
 }

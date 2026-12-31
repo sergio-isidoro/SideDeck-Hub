@@ -14,9 +14,9 @@ from pcdash import server as pc_server
 def test_prepare_release_reads_current_versions():
     pc_ver = prepare_release.read_pc_version(REPO_ROOT)
     app_ver, app_code = prepare_release.read_app_version(REPO_ROOT)
-    assert pc_ver == "1.1.2"
-    assert app_ver == "1.1.1"
-    assert app_code == 233
+    assert pc_ver == "1.1.3"
+    assert app_ver == "1.1.2"
+    assert app_code == 234
 
 
 def test_prepare_release_verify_and_sync_manifests(tmp_path):
@@ -93,3 +93,137 @@ def test_diagnostics_report_redacts_user_home():
     assert "PresentMon=" in text
     assert "%USERPROFILE%" in text
     assert os.path.expanduser("~") not in text
+
+
+def test_clean_editor_view_sources_and_clamping():
+    # Full pcdash-editor payload (GRID + LOOK + Updates + Theme + Scroll)
+    ed_payload = {
+        "version": 1,
+        "app": "pcdash-editor",
+        "view": {
+            "scroll": "pages",
+            "dir": "h",
+            "grid": {"portrait": {"cols": 3, "rows": 5}, "landscape": {"cols": 6, "rows": 2}},
+            "zoom": 125,
+            "interval": 500,
+            "theme": "light",
+        },
+        "modes": [],
+    }
+    assert pc_app._clean_editor_view(ed_payload) == ed_payload["view"]
+
+    # pcdash-web payload with settings + scrollDir
+    web_payload = {
+        "version": 1,
+        "app": "pcdash-web",
+        "settings": {
+            "scroll": "continuous",
+            "scrollDir": "v",
+            "grid": {"portrait": {"cols": 2, "rows": 0}},
+            "zoom": 110,
+            "interval": 2000,
+            "theme": "dark",
+        },
+    }
+    assert pc_app._clean_editor_view(web_payload) == {
+        "scroll": "continuous",
+        "dir": "v",
+        "grid": {"portrait": {"cols": 2, "rows": 0}},
+        "zoom": 110,
+        "interval": 2000,
+        "theme": "dark",
+    }
+
+    # Legacy screen-only payload
+    legacy_payload = {
+        "screen": {
+            "scroll": "pages",
+            "dir": "v",
+            "grid": {"landscape": {"cols": 4, "rows": 3}},
+            "zoom": 90,
+            "interval": 250,
+            "theme": "LIGHT",
+        }
+    }
+    assert pc_app._clean_editor_view(legacy_payload) == {
+        "scroll": "pages",
+        "dir": "v",
+        "grid": {"landscape": {"cols": 4, "rows": 3}},
+        "zoom": 90,
+        "interval": 250,
+        "theme": "light",
+    }
+
+    # Clamping, snapping, invalid values, booleans
+    messy = {
+        "view": {
+            "scroll": "diagonal",
+            "dir": "z",
+            "grid": {"portrait": {"cols": 25, "rows": -3}, "landscape": {"cols": True, "rows": "bad"}},
+            "zoom": 118,       # snaps to 125
+            "interval": 300,   # snaps to 250
+            "theme": "sepia",  # dropped
+        }
+    }
+    assert pc_app._clean_editor_view(messy) == {
+        "grid": {"portrait": {"cols": 10, "rows": 0}},
+        "zoom": 125,
+        "interval": 250,
+    }
+
+    # Bare list returns None
+    assert pc_app._clean_editor_view([{"id": "m1", "name": "Main", "widgets": []}]) is None
+
+
+def test_editor_import_roundtrip_and_filters_removed_widgets(tmp_path):
+    payload = {
+        "version": 1,
+        "app": "pcdash-editor",
+        "active": "m1",
+        "view": {
+            "scroll": "pages",
+            "dir": "h",
+            "grid": {"portrait": {"cols": 3, "rows": 4}, "landscape": {"cols": 5, "rows": 2}},
+            "zoom": 150,
+            "interval": 250,
+            "theme": "light",
+        },
+        "modes": [
+            {
+                "id": "m1",
+                "name": "Main",
+                "palette": ["#112233", None, "bad"],
+                "widgets": [
+                    {"type": "CLOCK", "cols": 2, "rows": 1},
+                    {"type": "QUEUE", "cols": 2, "rows": 2},
+                    {"type": "SWITCHER", "cols": 2, "rows": 2},
+                    {"type": "VALUE", "cols": 1, "rows": 1},
+                ],
+            }
+        ],
+    }
+    fp = tmp_path / "dashboard-test.json"
+    fp.write_text(json.dumps(payload), encoding="utf-8")
+
+    class _DummyApp:
+        agent = None
+        config = {}
+
+    api = pc_app.Api(_DummyApp())
+    api._pick_file = lambda *args, **kwargs: str(fp)
+    res = api.editor_import()
+
+    assert res["ok"] is True
+    assert res["active"] == "m1"
+    assert res["file"] == "dashboard-test.json"
+    assert res["view"] == payload["view"]
+    assert [w["type"] for w in res["modes"][0]["widgets"]] == ["CLOCK", "VALUE"]
+    assert res["modes"][0]["palette"] == ["#112233", None, None]
+
+    # Bare list import returns view=None
+    fp_list = tmp_path / "bare.json"
+    fp_list.write_text(json.dumps(payload["modes"]), encoding="utf-8")
+    api._pick_file = lambda *args, **kwargs: str(fp_list)
+    res_list = api.editor_import()
+    assert res_list["ok"] is True
+    assert res_list["view"] is None

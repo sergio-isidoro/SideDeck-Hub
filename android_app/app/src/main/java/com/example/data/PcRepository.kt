@@ -195,12 +195,8 @@ class PcRepository(private val appContext: Context) {
     val clipInfo: StateFlow<ClipInfo?> = _clipInfo.asStateFlow()
     private val _recentInfo = MutableStateFlow<RecentInfo?>(null)
     val recentInfo: StateFlow<RecentInfo?> = _recentInfo.asStateFlow()
-    private val _queueInfo = MutableStateFlow<QueueInfo?>(null)
-    val queueInfo: StateFlow<QueueInfo?> = _queueInfo.asStateFlow()
     private val _footballInfo = MutableStateFlow<FootballInfo?>(null)
     val footballInfo: StateFlow<FootballInfo?> = _footballInfo.asStateFlow()
-    private val _desktopsInfo = MutableStateFlow<DesktopsInfo?>(null)
-    val desktopsInfo: StateFlow<DesktopsInfo?> = _desktopsInfo.asStateFlow()
     private val _mixerInfo = MutableStateFlow<MixerInfo?>(null)
     val mixerInfo: StateFlow<MixerInfo?> = _mixerInfo.asStateFlow()
     private val _obsInfo = MutableStateFlow<ObsInfo?>(null)
@@ -1361,8 +1357,6 @@ class PcRepository(private val appContext: Context) {
             "game" -> _gameInfo.value = data?.let { ProtocolCodec.parseGameInfo(it) }
             "clip" -> _clipInfo.value = data?.let { ProtocolCodec.parseClipInfo(it) }
             "recent" -> _recentInfo.value = data?.let { ProtocolCodec.parseRecentInfo(it) }
-            "queue" -> _queueInfo.value = data?.let { ProtocolCodec.parseQueueInfo(it) }
-            "desktops" -> _desktopsInfo.value = data?.let { ProtocolCodec.parseDesktopsInfo(it) }
             "football" -> _footballInfo.value = data?.let { ProtocolCodec.parseFootballInfo(it) }
             "mixer" -> _mixerInfo.value = data?.let { ProtocolCodec.parseMixerInfo(it) }
             "obs" -> _obsInfo.value = data?.let { ProtocolCodec.parseObsInfo(it) }
@@ -1471,7 +1465,7 @@ class PcRepository(private val appContext: Context) {
                     ids += "privacy.camera"
                     ids += "privacy.mic"
                     ids += "audio.mic_mute"
-                    ids += "session.locked"
+                    ids += "sys.locked"
                 }
                 else -> Unit
             }
@@ -1928,8 +1922,6 @@ class PcRepository(private val appContext: Context) {
         _gameInfo.value = null
         _clipInfo.value = null
         _recentInfo.value = null
-        _queueInfo.value = null
-        _desktopsInfo.value = null
         _footballInfo.value = null
         _mixerInfo.value = null
         _obsInfo.value = null

@@ -732,14 +732,14 @@ two"}]}]""")[0].widgets
     fun newPcWidgets_roundTripAndParse() {
         val json = """[{"id":"m","name":"N","widgets":[
             {"id":"t","type":"TIMER","tmr":{"mode":"down","min":7,"run":{"end":1700000000000,"left":420,"since":null,"acc":0}}},
-            {"id":"r","type":"RECENT","rec":{"show":"apps"}},{"id":"q","type":"QUEUE"},{"id":"c","type":"CLIPBOARD"},{"id":"mo","type":"MONTH"},
+            {"id":"r","type":"RECENT","rec":{"show":"apps"}},{"id":"q","type":"QUEUE"},{"id":"sw","type":"SWITCHER"},{"id":"c","type":"CLIPBOARD"},{"id":"mo","type":"MONTH"},
             {"id":"t2","type":"TIMER"}]}]"""
         val m = ModeJsonCodec.decodeModes(json).single()
-        assertEquals(listOf(WidgetType.TIMER, WidgetType.RECENT, WidgetType.QUEUE, WidgetType.CLIPBOARD, WidgetType.MONTH, WidgetType.TIMER), m.widgets.map { it.type })
+        assertEquals(listOf(WidgetType.TIMER, WidgetType.RECENT, WidgetType.CLIPBOARD, WidgetType.MONTH, WidgetType.TIMER), m.widgets.map { it.type })
         assertEquals(7, m.widgets[0].tmr?.min)
         assertEquals(1700000000000L, m.widgets[0].tmr?.run?.end)
         assertEquals("apps", m.widgets[1].recShow)
-        assertEquals(TimerConfig(), m.widgets[5].tmr)
+        assertEquals(TimerConfig(), m.widgets[4].tmr)
         val back = ModeJsonCodec.decodeModes(ModeJsonCodec.encodeModes(listOf(m))).single()
         assertEquals(m.widgets[0].tmr, back.widgets[0].tmr)
         assertEquals("apps", back.widgets[1].recShow)
@@ -747,8 +747,11 @@ two"}]}]""")[0].widgets
         assertEquals("abc", ProtocolCodec.parseClipInfo(o("""{"items":[{"id":"1","text":"abc","t":5},{"id":"2","text":""}]}""")).items.single().text)
         val r = ProtocolCodec.parseRecentInfo(o("""{"folders":[{"id":"d","name":"Docs","kind":"folder"}],"files":[],"apps":[{"id":"a","name":"Code","icon":null}]}"""))
         assertEquals("Docs", r.folders.single().name); assertEquals("Code", r.apps.single().name); assertNull(r.apps.single().icon)
-        assertEquals("Song", ProtocolCodec.parseQueueInfo(o("""{"items":[{"title":"Song","artist":"A","app":"Spotify"}]}""")).items.single().title)
         assertTrue(ProtocolCodec.encodePcRequest("pc.open_recent", "d", 3).contains("\"value\":\"d\""))
+        val ai = ProtocolCodec.parseAiInfo(o("""{"providers":[{"id":"gemini","name":"Gemini","status":"working","detail":"1 active","tokens":1200,"msgs":3,"sessions":[{"project":"Antigravity","title":"Audit","model":"gemini","tokens":1200,"last":1000,"active":true,"working":true}]}]}"""))
+        assertEquals(1, ai.providers.size)
+        assertEquals("Gemini", ai.providers.single().name)
+        assertEquals(1200L, ai.providers.single().tokens)
     }
 
     // FOOTBALL: its tabs survive the codec; the PC's block parses (game, goals, table)

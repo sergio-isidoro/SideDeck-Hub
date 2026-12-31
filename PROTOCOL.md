@@ -35,13 +35,13 @@ The messages are the same on every transport.
 ## 1. Connection and approval
 
 ```text
-Phone → PC   {"type":"hello","proto":2,"app":"1.1.1","min_pc_version":"1.0.0","device":"Infinix X693",
+Phone → PC   {"type":"hello","proto":2,"app":"1.1.2","min_pc_version":"1.0.0","device":"Infinix X693",
               "device_id":"<random UUID stored in the app>","features":["compact","delta","actions","auth","token","profiles","modes","info","notify","ask","history","layouts","dash"],
               "token":"<access token from the last approval, if any>","lang":"en"}
 PC → Phone   {"type":"auth","state":"pending","msg":"Approve this phone in the SideDeck Hub window on the PC."}
              ... the user selects Approve on the PC ...
 PC → Phone   {"type":"auth","state":"approved","token":"Jx3...q8"}
-PC → Phone   {"type":"hello","proto":2,"agent":"1.1.2","min_app_version":"1.0.0","host":"MY-PC","os":"Windows-11","admin":true,
+PC → Phone   {"type":"hello","proto":2,"agent":"1.1.3","min_app_version":"1.0.0","host":"MY-PC","os":"Windows-11","admin":true,
               "transport":"bt","features":["actions","ask","auth","compact","dash","delta","history","info","layouts","modes","notify","profiles","token"],
               "t":1793374380523,"notes":[]}
 PC → Phone   {"type":"catalog","sensors":[...]}

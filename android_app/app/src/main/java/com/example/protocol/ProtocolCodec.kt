@@ -625,9 +625,35 @@ object ProtocolCodec {
                 secondary = parseLimit(cx["secondary"] as? JsonObject)
             )
         }
+        val providers = (obj["providers"] as? JsonArray)?.mapNotNull { el ->
+            val p = el as? JsonObject ?: return@mapNotNull null
+            val name = p["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val sessions = (p["sessions"] as? JsonArray)?.mapNotNull { se ->
+                val s = se as? JsonObject ?: return@mapNotNull null
+                AiProviderSession(
+                    project = s["project"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    title = s["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    model = s["model"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    tokens = s["tokens"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    last = s["last"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    active = s["active"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    working = s["working"]?.jsonPrimitive?.booleanOrNull ?: false
+                )
+            }.orEmpty()
+            AiProviderInfo(
+                id = p["id"]?.jsonPrimitive?.contentOrNull ?: name.lowercase(),
+                name = name,
+                status = p["status"]?.jsonPrimitive?.contentOrNull ?: "idle",
+                detail = p["detail"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                tokens = p["tokens"]?.jsonPrimitive?.longOrNull ?: 0L,
+                msgs = p["msgs"]?.jsonPrimitive?.intOrNull ?: 0,
+                sessions = sessions
+            )
+        }.orEmpty()
         return AiInfo(
             claude = claude,
             codex = codex,
+            providers = providers,
             t = obj["t"]?.jsonPrimitive?.longOrNull ?: System.currentTimeMillis()
         )
     }
@@ -677,16 +703,6 @@ object ProtocolCodec {
             } }.orEmpty()
         )
     }
-
-    fun parseDesktopsInfo(obj: JsonObject): DesktopsInfo {
-        val n = (obj["count"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, 100)
-        return DesktopsInfo(n, (obj["current"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, n))
-    }
-
-    fun parseQueueInfo(obj: JsonObject): QueueInfo = QueueInfo(
-        (obj["items"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { o -> QueueItem(str(o, "title"), str(o, "artist"), str(o, "app")) } }
-            ?.filter { it.title.isNotEmpty() }?.take(20).orEmpty()
-    )
 
     fun parseMixerInfo(obj: JsonObject): MixerInfo {
         val m = obj["master"] as? JsonObject

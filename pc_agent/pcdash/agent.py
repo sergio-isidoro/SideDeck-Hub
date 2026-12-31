@@ -56,7 +56,7 @@ class Agent:
         for mod, cls in (("media", "MediaWorker"), ("weather", "WeatherWorker"), ("calendar_ics", "CalendarWorker"),
                          ("homeassistant", "HomeAssistantWorker"), ("obs", "ObsWorker"),
                          ("ai_usage", "AiUsageWorker"), ("updates", "UpdateWorker"), ("steam", "SteamWorker"),
-                         ("pcinfo", "ClipboardWorker"), ("pcinfo", "RecentWorker"), ("pcinfo", "DesktopWorker"),
+                         ("pcinfo", "ClipboardWorker"), ("pcinfo", "RecentWorker"),
                          ("football", "FootballWorker"),
                          ("extra_widgets", "MixerWorker"), ("extra_widgets", "DevWorker"),
                          ("extra_widgets", "NotesWorker"), ("extra_widgets", "FeedWorker"),

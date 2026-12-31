@@ -161,10 +161,8 @@ fun shouldShowWidgetHeader(
         WidgetType.EMPTY -> 22f
         WidgetType.MONTH -> if (metrics.isCompact) 56f else 90f   // the days (the month's name leaves first)
         WidgetType.TIMER -> if (metrics.isCompact) 50f else 96f
-        WidgetType.QUEUE -> 44f
         WidgetType.CLIPBOARD -> 24f
         WidgetType.RECENT -> 24f
-        WidgetType.SWITCHER -> if (metrics.isCompact) 48f else 90f
         WidgetType.FOOTBALL -> 60f
         WidgetType.MIXER -> 48f
         WidgetType.FPS -> 44f

@@ -38,3 +38,47 @@ def test_file_reads_incrementally_and_dedupes(tmp_path):
     time.sleep(0.01)
     f.read()
     assert len(f.msgs) == 2 and f.msgs["m1r1"][2] == 7
+
+
+def test_detect_other_ai_providers(tmp_path):
+    from pcdash.integrations.ai_usage import detect_other_providers
+    now = time.time()
+
+    # Gemini CLI session file
+    gem_chat = tmp_path / ".gemini" / "tmp" / "myproj" / "chats"
+    gem_chat.mkdir(parents=True)
+    (gem_chat / "session-1.json").write_text(json.dumps({
+        "summary": "Fix widget",
+        "model": "models/gemini-2.5-pro",
+        "messages": [{"tokens": {"input": 400, "output": 100}}],
+    }), encoding="utf-8")
+
+    # Copilot session state
+    cop_s = tmp_path / ".copilot" / "session-state" / "abc12345"
+    cop_s.mkdir(parents=True)
+    (cop_s / "workspace.yaml").write_text("cwd: C:\\work\\SideDeck\n", encoding="utf-8")
+    (cop_s / "inuse.1.lock").write_text("", encoding="utf-8")
+
+    # Continue session
+    cont_dir = tmp_path / ".continue" / "sessions"
+    cont_dir.mkdir(parents=True)
+    (cont_dir / "s1.json").write_text(json.dumps({"title": "Refactor"}), encoding="utf-8")
+
+    provs = {
+        p["id"]: p
+        for p in detect_other_providers(
+            now,
+            gemini_root=str(tmp_path / ".gemini"),
+            copilot_root=str(tmp_path / ".copilot"),
+            vscode_copilot_dir=str(tmp_path / "no-vsc"),
+            continue_root=str(cont_dir),
+            proc_names={"chatgpt.exe"},
+            window_titles=["ChatGPT - Chrome"],
+            local_appdata=str(tmp_path / "la"),
+        )
+    }
+    assert provs["gemini"]["tokens"] == 500
+    assert provs["gemini"]["status"] in ("working", "active")
+    assert provs["chatgpt"]["status"] == "active"
+    assert provs["copilot"]["status"] in ("working", "active")
+    assert provs["cursor"]["msgs"] == 1

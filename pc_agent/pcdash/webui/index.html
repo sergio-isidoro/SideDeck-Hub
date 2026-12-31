@@ -569,16 +569,19 @@ body.ed-dragging .ed-pbar.on{display:flex}
           <div class="muted small" data-t="set.keyframe_hint"></div>
         </div>
         <div class="card col" data-tab="data" data-ci="music" style="gap:10px">
-          <b data-t="set.s_media"></b>
+          <div class="row"><b data-t="set.s_media"></b><span class="spacer"></span><span class="muted small" id="st-media"></span></div>
           <label class="switch"><input type="checkbox" data-k="media_info"><span class="t"></span><span class="l"><span data-t="set.media"></span><small data-t="set.media_hint"></small></span></label>
         </div>
-        <div class="card col" data-tab="data" data-ci="laptop" style="gap:10px">
-          <b data-t="set.s_pc"></b>
+        <div class="card col" data-tab="data" data-ci="history" style="gap:10px">
+          <div class="row"><b data-t="set.s_recent"></b><span class="spacer"></span><span class="muted small" id="st-recent"></span></div>
           <label class="switch"><input type="checkbox" data-k="recent_share"><span class="t"></span><span class="l"><span data-t="set.recent"></span><small data-t="set.recent_hint"></small></span></label>
+        </div>
+        <div class="card col" data-tab="data" data-ci="clipboard" style="gap:10px">
+          <div class="row"><b data-t="set.s_clip"></b><span class="spacer"></span><span class="muted small" id="st-clip"></span></div>
           <label class="switch"><input type="checkbox" data-k="clip_share"><span class="t"></span><span class="l"><span data-t="set.clip"></span><small data-t="set.clip_hint"></small></span></label>
         </div>
         <div class="card col" data-tab="data" data-ci="ball" style="gap:10px">
-          <b data-t="set.s_football"></b>
+          <div class="row"><b data-t="set.s_football"></b><span class="spacer"></span><span class="muted small" id="st-football"></span></div>
           <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
             <label class="f" style="flex:1;min-width:200px"><span data-t="set.fb_source"></span><select data-k="football_source" id="fbSource" onchange="fbTeams(null, '')">
               <option value="auto" data-t="set.fb_src_auto"></option><option value="fdorg">football-data.org</option><option value="espn">ESPN</option></select></label>
@@ -595,7 +598,7 @@ body.ed-dragging .ed-pbar.on{display:flex}
           <div class="muted small" data-t="set.fb_hint"></div>
         </div>
         <div class="card col" data-tab="data" data-ci="cloud" style="gap:10px">
-          <b data-t="set.s_weather"></b>
+          <div class="row"><b data-t="set.s_weather"></b><span class="spacer"></span><span class="muted small" id="st-weather"></span></div>
           <div class="row" style="gap:10px;align-items:flex-end">
             <label class="f" style="flex:2"><span data-t="set.weather"></span><input type="text" data-k="weather_place" data-tp="set.weather_ph" autocomplete="off"></label>
             <label class="f" style="flex:1"><span data-t="set.units"></span><select data-k="weather_units"><option value="metric">°C · km/h</option><option value="imperial">°F · mph</option></select></label>
@@ -603,7 +606,7 @@ body.ed-dragging .ed-pbar.on{display:flex}
           <div class="muted small" data-t="set.weather_hint"></div>
         </div>
         <div class="card col" data-tab="data" data-ci="calendar" style="gap:10px">
-          <b data-t="set.s_calendar"></b>
+          <div class="row"><b data-t="set.s_calendar"></b><span class="spacer"></span><span class="muted small" id="st-calendar"></span></div>
           <label class="f"><span data-t="set.calendar"></span><textarea data-k="calendar_urls" rows="2" style="flex:none;height:62px;resize:vertical" spellcheck="false" data-tp="set.calendar_ph"></textarea></label>
           <div class="muted small" data-t="set.calendar_hint"></div>
           <div class="row" style="gap:8px;flex-wrap:wrap">
@@ -618,7 +621,7 @@ body.ed-dragging .ed-pbar.on{display:flex}
             <option value="30">30 min</option><option value="60">1 h</option></select></label>
         </div>
         <div class="card col" data-tab="data" data-ci="code" style="gap:10px">
-          <b data-t="set.s_ai"></b>
+          <div class="row"><b data-t="set.s_ai"></b><span class="spacer"></span><span class="muted small" id="st-ai"></span></div>
           <label class="switch"><input type="checkbox" data-k="ai_usage"><span class="t"></span><span class="l"><span data-t="set.ai"></span><small data-t="set.ai_hint"></small></span></label>
           <label class="switch"><input type="checkbox" data-k="claude_ask"><span class="t"></span><span class="l"><span data-t="set.claude_ask"></span><small data-t="set.claude_ask_hint"></small></span></label>
           <div class="row" style="gap:10px;align-items:flex-end">
@@ -627,28 +630,50 @@ body.ed-dragging .ed-pbar.on{display:flex}
           </div>
         </div>
         <div class="card col" data-tab="data" data-ci="game" style="gap:10px">
-          <b data-t="set.s_games"></b>
+          <div class="row"><b data-t="set.s_games"></b><span class="spacer"></span><span class="muted small" id="st-steam"></span></div>
           <label class="switch"><input type="checkbox" data-k="steam_info"><span class="t"></span><span class="l"><span data-t="set.steam"></span><small data-t="set.steam_hint"></small></span></label>
         </div>
-        <div class="card col" data-tab="data" data-ci="tune" style="gap:10px">
-          <b data-t="set.s_mixer_notes"></b>
+        <div class="card col" data-tab="data" data-ci="volume" style="gap:10px">
+          <div class="row"><b data-t="set.s_mixer"></b><span class="spacer"></span><span class="muted small" id="st-mixer"></span></div>
           <label class="switch"><input type="checkbox" data-k="mixer_enabled"><span class="t"></span><span class="l"><span data-t="set.mixer"></span><small data-t="set.mixer_hint"></small></span></label>
+        </div>
+        <div class="card col" data-tab="data" data-ci="note" style="gap:10px">
+          <div class="row"><b data-t="set.s_notes"></b><span class="spacer"></span><span class="muted small" id="st-notes"></span></div>
           <label class="switch"><input type="checkbox" data-k="notes_enabled"><span class="t"></span><span class="l"><span data-t="set.notes"></span><small data-t="set.notes_hint"></small></span></label>
           <label class="f"><span data-t="set.notes_path"></span><input type="text" data-k="notes_path" placeholder="%APPDATA%\SideDeckHub\notes.md" spellcheck="false"></label>
         </div>
-        <div class="card col" data-tab="data" data-ci="code" style="gap:10px">
-          <b data-t="set.s_dev"></b>
+        <div class="card col" data-tab="data" data-ci="terminal" style="gap:10px">
+          <div class="row"><b data-t="set.s_dev"></b><span class="spacer"></span><span class="muted small" id="st-dev"></span></div>
           <label class="switch"><input type="checkbox" data-k="dev_enabled"><span class="t"></span><span class="l"><span data-t="set.dev"></span><small data-t="set.dev_hint"></small></span></label>
           <label class="switch"><input type="checkbox" data-k="dev_docker"><span class="t"></span><span class="l"><span data-t="set.dev_docker"></span></span></label>
           <label class="f"><span data-t="set.dev_repos"></span><textarea data-k="dev_repos" rows="2" style="flex:none;height:56px;resize:vertical" spellcheck="false" placeholder="C:\Projects\SideDeck"></textarea></label>
           <label class="f"><span data-t="set.dev_ports"></span><textarea data-k="dev_ports" rows="2" style="flex:none;height:56px;resize:vertical" spellcheck="false" placeholder="3000 Web&#10;8080 API"></textarea></label>
         </div>
         <div class="card col" data-tab="data" data-ci="web" style="gap:10px">
-          <b data-t="set.s_feeds_ticker"></b>
-          <label class="f"><span data-t="set.feed_urls"></span><textarea data-k="feed_urls" rows="2" style="flex:none;height:56px;resize:vertical" spellcheck="false" placeholder="https://hnrss.org/frontpage"></textarea></label>
+          <div class="row"><b data-t="set.s_feeds"></b><span class="spacer"></span><span class="muted small" id="st-feed"></span></div>
+          <label class="f"><span data-t="set.feed_urls"></span><textarea data-k="feed_urls" rows="3" style="flex:none;height:72px;resize:vertical" spellcheck="false" placeholder="https://hnrss.org/frontpage"></textarea></label>
+        </div>
+        <div class="card col" data-tab="data" data-ci="chart" style="gap:10px">
+          <div class="row"><b data-t="set.s_ticker"></b><span class="spacer"></span><span class="muted small" id="st-ticker"></span></div>
           <div class="row" style="gap:10px;align-items:flex-start">
-            <label class="f" style="flex:2"><span data-t="set.ticker_items"></span><textarea data-k="ticker_items" rows="2" style="flex:none;height:56px;resize:vertical" spellcheck="false" placeholder="BTC&#10;ETH&#10;EUR/USD"></textarea></label>
+            <label class="f" style="flex:2"><span data-t="set.ticker_items"></span><textarea data-k="ticker_items" rows="3" style="flex:none;height:72px;resize:vertical" spellcheck="false" placeholder="BTC&#10;ETH&#10;EUR/USD"></textarea></label>
             <label class="f" style="flex:1"><span data-t="set.ticker_cur"></span><select data-k="ticker_currency"><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option></select></label>
+          </div>
+        </div>
+        <div class="card col" data-tab="data" data-ci="home" style="gap:10px">
+          <div class="row"><b data-t="set.s_ha"></b><span class="spacer"></span><span class="muted small" id="st-ha"></span></div>
+          <div class="row" style="gap:10px">
+            <label class="f" style="flex:1"><span data-t="set.ha_url"></span><input type="text" data-k="ha_url" placeholder="http://homeassistant.local:8123" spellcheck="false"></label>
+            <label class="f" style="flex:1"><span data-t="set.ha_token"></span><input type="password" data-k="ha_token" autocomplete="off"></label>
+          </div>
+          <label class="f"><span data-t="set.ha_entities"></span><textarea data-k="ha_entities" rows="2" style="flex:none;height:62px;resize:vertical" spellcheck="false" placeholder="sensor.living_room_temperature&#10;light.office"></textarea></label>
+        </div>
+        <div class="card col" data-tab="data" data-ci="videocam" style="gap:10px">
+          <div class="row"><b data-t="set.s_obs"></b><span class="spacer"></span><span class="muted small" id="st-obs"></span></div>
+          <label class="switch"><input type="checkbox" data-k="obs_enabled"><span class="t"></span><span class="l"><span data-t="set.obs"></span><small data-t="set.obs_hint"></small></span></label>
+          <div class="row" style="gap:10px">
+            <label class="f" style="flex:1"><span data-t="set.obs_url"></span><input type="text" data-k="obs_url" spellcheck="false"></label>
+            <label class="f" style="flex:1"><span data-t="set.obs_pw"></span><input type="password" data-k="obs_password" autocomplete="off"></label>
           </div>
         </div>
         <div class="card col" data-tab="data" data-ci="sensors" style="gap:10px">
@@ -656,21 +681,8 @@ body.ed-dragging .ed-pbar.on{display:flex}
           <label class="switch"><input type="checkbox" data-k="history"><span class="t"></span><span class="l"><span data-t="set.history"></span><small data-t="set.history_hint"></small></span></label>
           <div class="muted small" id="intState"></div>
         </div>
-        <div class="card col" data-tab="data" data-ci="apps" style="gap:10px">
-          <b data-t="set.integrations"></b>
-          <b class="small muted">Home Assistant</b>
-          <div class="row" style="gap:10px">
-            <label class="f" style="flex:1"><span data-t="set.ha_url"></span><input type="text" data-k="ha_url" placeholder="http://homeassistant.local:8123" spellcheck="false"></label>
-            <label class="f" style="flex:1"><span data-t="set.ha_token"></span><input type="password" data-k="ha_token" autocomplete="off"></label>
-          </div>
-          <label class="f"><span data-t="set.ha_entities"></span><textarea data-k="ha_entities" rows="2" style="flex:none;height:62px;resize:vertical" spellcheck="false" placeholder="sensor.living_room_temperature&#10;light.office"></textarea></label>
-          <b class="small muted">OBS Studio</b>
-          <label class="switch"><input type="checkbox" data-k="obs_enabled"><span class="t"></span><span class="l"><span data-t="set.obs"></span><small data-t="set.obs_hint"></small></span></label>
-          <div class="row" style="gap:10px">
-            <label class="f" style="flex:1"><span data-t="set.obs_url"></span><input type="text" data-k="obs_url" spellcheck="false"></label>
-            <label class="f" style="flex:1"><span data-t="set.obs_pw"></span><input type="password" data-k="obs_password" autocomplete="off"></label>
-          </div>
-          <b class="small muted" data-t="set.api"></b>
+        <div class="card col" data-tab="data" data-ci="key" style="gap:10px">
+          <b data-t="set.s_api"></b>
           <label class="switch"><input type="checkbox" data-k="api_enabled"><span class="t"></span><span class="l"><span data-t="set.api_on"></span><small data-t="set.api_hint"></small></span></label>
           <div class="row" style="gap:10px;align-items:flex-end">
             <label class="f" style="flex:1"><span data-t="set.web_port"></span><input type="number" data-k="api_port" min="1024" max="65535"></label>
@@ -678,7 +690,9 @@ body.ed-dragging .ed-pbar.on{display:flex}
           </div>
           <div class="row" style="gap:8px"><button class="btn sm" onclick="copyText($('apiToken').value)" data-t="set.copy"></button>
             <button class="btn sm ghost" onclick="apiTokenNew()" data-t="set.api_new"></button></div>
-          <b class="small muted" data-t="set.updates"></b>
+        </div>
+        <div class="card col" data-tab="data" data-ci="download" style="gap:10px">
+          <b data-t="set.s_updates"></b>
           <label class="switch"><input type="checkbox" data-k="update_check"><span class="t"></span><span class="l"><span data-t="set.update_check"></span><small data-t="set.update_hint"></small></span></label>
         </div>
       </div>
@@ -968,6 +982,8 @@ const ICONS = {
   book:'<path d="M12 6c-2-2-5-2.5-9-2v15c4-.5 7 0 9 2 2-2 5-2.5 9-2V4c-4-.5-7 0-9 2zM12 6v15"/>', cart:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l3 13h11l2-9H6"/>',
   map:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/>', rocket:'<path d="M12 15l-3-3c1-4 4-9 12-9 0 8-5 11-9 12zM9 12H5l2-4h4M12 15v4l4-2v-4M5 16c-1.5 1-2 4-2 5 1 0 4-.5 5-2"/>',
   gpu:'<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="9" cy="12" r="3"/><path d="M16 10h3M16 14h3"/>', temp:'<path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/>',
+  chart:'<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+  layers:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
 };
 const NAV = ["overview","devices","modes","editor","actions","sensors","settings","logs","help","about"];
 ICONS.modes = ICONS.tune;
@@ -1559,12 +1575,12 @@ async function certReset(){
 /* ---------- dashboard editor: the device's own screen and grid, edited here, sent back ---------- */
 const ED_GROUPS = [['g.sensors',['VALUE','GAUGE','BAR','CHART','HARDWARE','NETWORK','STORAGE','PROCESSES','FPS','BATTERIES']],
   ['g.control',['BUTTON','SLIDER','MEDIA','NOWPLAYING','MIXER','OBS','HA','POWER']], ['g.info',['CLOCK','WORLDCLOCK','MONTH','WEATHER','CALENDAR','FOOTBALL','AI','STATUS','FEED','TICKER']],
-  ['g.tools',['POMODORO','TIMER','CHECKLIST','REMINDER','NOTES','IMAGE','EMPTY']], ['g.pc',['SWITCHER','RECENT','CLIPBOARD','QUEUE','PRIVACY','DEV']]];
+  ['g.tools',['POMODORO','TIMER','CHECKLIST','REMINDER','NOTES','IMAGE','EMPTY']], ['g.pc',['RECENT','CLIPBOARD','PRIVACY','DEV']]];
 const ED_NEEDS = {VALUE:['s',1], GAUGE:['s',1], BAR:['s',4], CHART:['s',6], BUTTON:['a',1], SLIDER:['a',1]};
 const ED_ICON = {VALUE:'sensors', GAUGE:'sensors', BAR:'sensors', CHART:'sensors', HARDWARE:'cpu', NETWORK:'web', STORAGE:'save',
   PROCESSES:'apps', BUTTON:'bolt', SLIDER:'volume', MEDIA:'music', NOWPLAYING:'music', CLOCK:'clock', WEATHER:'cloud',
   CALENDAR:'calendar', AI:'code', STATUS:'sensors', POMODORO:'timer', CHECKLIST:'check', REMINDER:'notifications', IMAGE:'image', EMPTY:'note', DECK:'apps',
-  MONTH:'calendar', TIMER:'hourglass', QUEUE:'queue', CLIPBOARD:'clipboard', RECENT:'history', SWITCHER:'layers', FOOTBALL:'ball',
+  MONTH:'calendar', TIMER:'hourglass', CLIPBOARD:'clipboard', RECENT:'history', FOOTBALL:'ball',
   MIXER:'volume', FPS:'game', OBS:'videocam', BATTERIES:'bolt', PRIVACY:'shield', HA:'home', DEV:'terminal', NOTES:'note',
   WORLDCLOCK:'clock', FEED:'web', TICKER:'chart', POWER:'power'};
 const ED_COLORS = ['#22c55e','#eab308','#3b82f6','#f97316','#06b6d4','#8b5cf6','#ec4899','#14b8a6'];
@@ -1662,7 +1678,7 @@ function paletteEq(box, hex, txt, ok) {
 
 const ED_BIG = {CHART:[2,2], PROCESSES:[2,2], HARDWARE:[2,1], NETWORK:[2,1], STORAGE:[2,1], CALENDAR:[2,2], WEATHER:[2,2],
   AI:[2,2], NOWPLAYING:[2,1], MEDIA:[2,1], CHECKLIST:[2,2], REMINDER:[2,1], IMAGE:[2,2], EMPTY:[2,1], CLOCK:[2,1], STATUS:[2,1],
-  MONTH:[2,2], TIMER:[1,1], QUEUE:[2,2], CLIPBOARD:[2,2], RECENT:[2,2], SWITCHER:[2,1], FOOTBALL:[3,3],
+  MONTH:[2,2], TIMER:[1,1], CLIPBOARD:[2,2], RECENT:[2,2], FOOTBALL:[3,3],
   MIXER:[2,2], FPS:[2,1], OBS:[2,2], BATTERIES:[2,1], PRIVACY:[2,1], HA:[2,2], DEV:[2,2], NOTES:[2,2],
   WORLDCLOCK:[2,1], FEED:[2,2], TICKER:[2,1], POWER:[2,1]};
 const ED_DEF_CFG = {
@@ -1715,7 +1731,7 @@ async function edLoad(){
   ED = {key, name:r.name, view:!!r.view, modes:r.modes.length ? r.modes : [{id:edId(), name:'Dashboard', widgets:[]}], specs:edSpecs(r.screen),
         sensors:new Map(r.sensors.map(s => [s.id, s])), sensorList:r.sensors, actions:r.actions, actionsFull:r.actions_full || r.actions,
         lang:r.lang || '', sel:-1, values:{}, frames:{}, hist:{}, lastFeed:null, pvDoc:edPvDoc || null,
-        undo:[], redo:[], snap:null, snapT:0, hk:null, lastHk:null, media:{}, minPages:{}};
+        undo:[], redo:[], snap:null, snapT:0, hk:null, lastHk:null, media:{}, minPages:{}, viewDirty:false};
   ED.active = ED.modes.some(m => m.id === r.active) ? r.active : ED.modes[0].id;
   ED.screenKey = r.screen ? JSON.stringify(r.screen) : null;
   ED.grid = edGrid(r.screen); ED.look = edLookOf(r.screen);
@@ -1865,7 +1881,13 @@ function edLive(){
     d.rtt = performance.now() - t0;
     // the device turned, or its grid or scrolling changed: show it as it is now
     const sk = d.screen ? JSON.stringify(d.screen) : null;
-    if (sk && sk !== ED.screenKey && !edDragState){ ED.screenKey = sk; ED.specs = edSpecs(d.screen); ED.grid = edGrid(d.screen); ED.look = edLookOf(d.screen); edRender(); }
+    if (sk && sk !== ED.screenKey && !edDragState){
+      const pending = ED.viewDirty ? JSON.parse(JSON.stringify(edViewMsg())) : null;
+      ED.screenKey = sk; ED.specs = edSpecs(d.screen);
+      if (pending) edApplyViewLocal(pending);
+      else { ED.grid = edGrid(d.screen); ED.look = edLookOf(d.screen); }
+      edRender();
+    }
     if (d.history) Object.assign(ED.hist, d.history);
     hist.forEach(id => { if (!(id in ED.hist)) ED.hist[id] = []; });
     ED.values = d.values || {};
@@ -1908,11 +1930,39 @@ function edViewMsg(over){
   const cur = ED.specs[ED.specs.now];
   return Object.assign({scroll:cur.scroll, dir:cur.dir, grid:ED.grid}, ED.look, over || {});
 }
+function edApplyViewLocal(v){
+  if (!ED || !v || typeof v !== 'object') return;
+  if (v.grid && typeof v.grid === 'object'){
+    for (const o of ['portrait', 'landscape']){
+      if (!v.grid[o] || typeof v.grid[o] !== 'object') continue;
+      const g = ED.grid[o];
+      g.cols = Math.max(0, Math.min(10, Math.round(+v.grid[o].cols || 0)));
+      g.rows = Math.max(0, Math.min(10, Math.round(+v.grid[o].rows || 0)));
+      const s = ED.specs[o];
+      s.cols = g.cols || edAutoCols(s.w);
+      if (g.rows){ s.fixed = true; s.rows = g.rows; s.fit = true; } else { s.fixed = false; s.rows = 0; s.fit = true; }
+    }
+  }
+  if (v.scroll === 'pages' || v.scroll === 'continuous'){
+    ED.specs.portrait.scroll = ED.specs.landscape.scroll = v.scroll;
+  }
+  if (v.dir === 'h' || v.dir === 'v'){
+    ED.specs.portrait.dir = ED.specs.landscape.dir = v.dir;
+  }
+  if ([80, 90, 100, 110, 125, 150].includes(+v.zoom)) ED.look.zoom = +v.zoom;
+  if ([250, 500, 1000, 2000, 5000].includes(+v.interval)) ED.look.interval = +v.interval;
+  if (v.theme === 'dark' || v.theme === 'light'){
+    if (ED.look.theme !== v.theme){
+      ED.look.theme = v.theme;
+      const gal = $('edGal'); if (gal) gal._key = '';
+    }
+  }
+}
 async function edSetLook(k, v){
   if (!ED || !ED.view) return;
   const r = await api('editor_view', ED.key, edViewMsg({[k]:v}));
   if (!r || !r.ok){ if (r) toast(r.msg, false); return; }
-  ED.look[k] = v;
+  ED.look[k] = v; ED.viewDirty = false;
   if (k === 'theme') $('edGal')._key = '';           // the gallery in the new theme
   edRender();
 }
@@ -1921,6 +1971,7 @@ async function edSetGrid(o, k, v){
   ED.grid[o][k] = v;
   const r = await api('editor_view', ED.key, edViewMsg());
   if (!r || !r.ok){ if (r) toast(r.msg, false); return; }
+  ED.viewDirty = false;
   // shown at once with the device's own rules; its new screen then follows through the live feed
   const s = ED.specs[o], g = ED.grid[o];
   s.cols = g.cols || edAutoCols(s.w);
@@ -1933,6 +1984,7 @@ async function edSetScroll(scroll, dir){
   scroll = scroll || cur.scroll; dir = dir || cur.dir;
   const r = await api('editor_view', ED.key, edViewMsg({scroll, dir}));
   if (!r || !r.ok){ if (r) toast(r.msg, false); return; }
+  ED.viewDirty = false;
   // shown at once; the device answers with its new screen, which the live feed then shows
   for (const o of ['portrait', 'landscape']) Object.assign(ED.specs[o], {scroll, dir});
   edRender();
@@ -2405,7 +2457,6 @@ function edProps(){
         + cNum('cols', 'Columns', 1, 4) + cChk('confirmAll', 'Require confirmation for all buttons');
     }
   }
-  if (w.type === 'QUEUE') html += `<div class="muted small">${T('ed.q_hint')}</div>`;
   if (w.type === 'IMAGE'){
     const g = Object.assign({ids:[], every:5, fit:'cover', fx:'fade', play:true, gif:true}, w.img || {});
     const sel = (k, list) => `<select onchange="edImg('${k}', this.value)">${list.map(([v, l]) => `<option value="${v}" ${String(g[k]) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
@@ -2747,7 +2798,10 @@ function edDelMode(){ if (ED.modes.length < 2 || !confirm(T('ed.mode_del_q', {na
    file from any of them opens here (and this one there); an import shows here until you send it */
 async function edExport(){
   if (!ED) return;
-  const data = {version:1, app:'pcdash-editor', exportedAt:Date.now(), device:ED.name, screen:ED.screenKey ? JSON.parse(ED.screenKey) : null,
+  const view = JSON.parse(JSON.stringify(edViewMsg()));
+  const settings = {scroll:view.scroll, scrollDir:view.dir, grid:view.grid, zoom:view.zoom, interval:view.interval, theme:view.theme};
+  const screen = ED.screenKey ? Object.assign(JSON.parse(ED.screenKey), view) : null;
+  const data = {version:1, app:'pcdash-editor', exportedAt:Date.now(), device:ED.name, screen, view, settings,
                 modes:ED.modes, active:ED.active};
   const r = await api('editor_export', data, ED.name);
   if (r) toast(r.msg, r.ok);
@@ -2758,12 +2812,17 @@ async function edImport(){
   if (!r.ok){ toast(r.msg, false); return; }
   ED.modes = r.modes.map(m => ({id:m.id || edId(), name:m.name, widgets:m.widgets.map(w => Object.assign({cols:1, rows:1}, w, {id:w.id || edId()}))}));
   ED.active = ED.modes.some(m => m.id === r.active) ? r.active : ED.modes[0].id;
+  if (r.view && typeof r.view === 'object'){ edApplyViewLocal(r.view); ED.viewDirty = true; }
   ED.sel = -1; edRender(); edMediaLoad();
   toast(T('ed.imported', {n:ED.modes.length, file:r.file}));
 }
 async function edSend(){
   if (!ED) return;
   const b = $('edSendBtn'); b.disabled = true;
+  if (ED.view){
+    const vr = await api('editor_view', ED.key, edViewMsg());
+    if (vr && vr.ok) ED.viewDirty = false;
+  }
   const r = await api('editor_set', ED.key, ED.modes, ED.active); b.disabled = false;
   if (r) toast(r.msg, r.ok);
 }
@@ -2894,16 +2953,44 @@ async function aboutCheck(){
 }
 
 async function loadIntegrations(){
-  const a = await api('api_info'); if (a) $('apiToken').value = a.token;
-  const st = await api('integrations_state'); if (!st || !$('intState')) return;
+  const a = await api('api_info'); if (a && $('apiToken')) $('apiToken').value = a.token;
+  const st = await api('integrations_state'); if (!st) return;
+  const setSt = (id, text, isErr) => {
+    const el = $(id); if (!el) return;
+    el.textContent = text || '';
+    el.style.color = isErr ? 'var(--red,#ef4444)' : '';
+  };
+  setSt('st-media', st.media ? '♪ ' + st.media : '');
+  setSt('st-recent', st.recent != null ? T('set.int_items', {n: st.recent}) : '');
+  setSt('st-clip', st.clip != null ? T('set.int_items', {n: st.clip}) : '');
+  setSt('st-football', st.football || '');
+  setSt('st-weather', st.weather ? '☀ ' + st.weather : '');
+  setSt('st-calendar', st.calendar != null ? T('set.int_events', {n: st.calendar}) : '');
+  const aiProvs = st.ai_providers || [];
+  setSt('st-ai', aiProvs.length ? aiProvs.join(' · ') : (st.ai != null ? T('set.int_ai', {n: st.ai}) : ''));
+  setSt('st-steam', st.steam || '');
+  setSt('st-mixer', st.mixer != null ? T('set.int_apps', {n: st.mixer}) + (st.mixer_master != null ? ` · ${st.mixer_master}%` : '') : '');
+  setSt('st-notes', st.notes_file ? `${st.notes_file} (${st.notes_chars || 0} ch)` : '');
+  const devParts = [];
+  if (st.dev_repos) devParts.push(`${st.dev_repos} repo`);
+  if (st.dev_ports) devParts.push(`${st.dev_ports} port`);
+  if (st.dev_docker) devParts.push(`${st.dev_docker} docker`);
+  setSt('st-dev', devParts.join(' · '));
+  setSt('st-feed', st.feed ? T('set.int_items', {n: st.feed}) + (st.feed_error ? ' ⚠' : '') : (st.feed_error ? '⚠ ' + st.feed_error : ''), !st.feed && !!st.feed_error);
+  const tkSyms = (st.ticker_symbols || []).join(', ');
+  setSt('st-ticker', st.ticker ? `${st.ticker} (${tkSyms})` + (st.ticker_error ? ' ⚠' : '') : (st.ticker_error ? '⚠ ' + st.ticker_error : ''), !st.ticker && !!st.ticker_error);
+  setSt('st-ha', st.ha_entities ? `${st.ha_entities} entities` : '');
+  setSt('st-obs', st.obs ? 'Connected ✓' : '');
   const parts = [];
   if (st.media) parts.push('♪ ' + st.media);
   if (st.weather) parts.push('☀ ' + st.weather);
   if (st.calendar != null) parts.push(T('set.int_events', {n: st.calendar}));
-  if (st.ai != null) parts.push(T('set.int_ai', {n: st.ai}));
-  if (st.ha) parts.push('Home Assistant: ' + st.ha);
+  if (aiProvs.length) parts.push('AI: ' + aiProvs.join(', '));
+  if (st.ha_entities) parts.push('HA: ' + st.ha_entities);
   if (st.obs) parts.push('OBS ✓');
-  $('intState').textContent = parts.join(' · ');
+  if (st.feed) parts.push('RSS: ' + st.feed);
+  if (st.ticker) parts.push('Ticker: ' + st.ticker);
+  if ($('intState')) $('intState').textContent = parts.join(' · ');
 }
 function renderUpdate(){
   const u = S.update, el = $('updBanner'); if (!el) return;
@@ -2933,7 +3020,7 @@ async function saveSettings(){
   const vals = {};
   document.querySelectorAll('[data-k]').forEach(el => { const k = el.dataset.k; vals[k] = el.type==='checkbox' ? el.checked : el.type==='number' ? Number(el.value) : el.value; });
   vals.transport = SET.values.transport;
-  const r = await api('save_settings', vals); if (r){ $('saveMsg').textContent = r.msg; toast(T(r.ok?'c.saved':'set.saved_warn'), r.ok); FW = null; webKey = ''; loadSettings(); }
+  const r = await api('save_settings', vals); if (r){ $('saveMsg').textContent = r.msg; toast(T(r.ok?'c.saved':'set.saved_warn'), r.ok); FW = null; webKey = ''; loadSettings(); setTimeout(loadIntegrations, 2500); setTimeout(loadIntegrations, 6000); }
 }
 
 /* ---------- logs ---------- */

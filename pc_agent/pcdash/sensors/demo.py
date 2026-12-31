@@ -108,6 +108,14 @@ def run_demo_info(hub, stop):
                                                 {"project": "website", "title": "Landing page", "model": "sonnet",
                                                  "tokens": 210_000, "last": ms - 900_000, "active": False, "working": False}]},
                         "codex": {"primary": {"used": 34, "window": 300}, "secondary": {"used": 12, "window": 10080}},
+                        "providers": [
+                            {"id": "gemini", "name": "Gemini", "status": "working", "detail": "2 active", "tokens": 184000, "msgs": 24,
+                             "sessions": [{"project": "Antigravity", "title": "Widget audit", "model": "gemini", "tokens": 184000, "last": ms - 15_000, "active": True, "working": True}]},
+                            {"id": "chatgpt", "name": "ChatGPT", "status": "active", "detail": "Open", "tokens": 0, "msgs": 1,
+                             "sessions": [{"project": "ChatGPT Desktop", "title": "Running", "model": "gpt", "tokens": 0, "last": ms - 30_000, "active": True, "working": False}]},
+                            {"id": "copilot", "name": "Copilot", "status": "recent", "detail": "1 recent", "tokens": 0, "msgs": 1,
+                             "sessions": [{"project": "VS Code", "title": "Copilot Chat", "model": "copilot", "tokens": 0, "last": ms - 600_000, "active": False, "working": False}]},
+                        ],
                         "t": ms})
     # the PC's clipboard, its recent items and the tracks played before (sample texts and names)
     hub.set_info("clip", {"items": [{"id": "c1", "text": "https://github.com/sergio-isidoro/SideDeck-Hub", "t": ms - 60_000},
@@ -129,11 +137,8 @@ def run_demo_info(hub, stop):
             {"id": "a4", "name": "File Explorer", "icon": None, "t": ms - 3_600_000}]
     demo_openable(folders + files + apps)
     hub.set_info("recent", {"folders": folders, "files": files, "apps": apps})
-    hub.set_info("desktops", {"count": 3, "current": 1})
     from ..integrations.football import demo_block
     hub.set_info("football", demo_block())
-    hub.set_info("queue", {"items": [{"title": s[0], "artist": s[1], "app": "Spotify", "t": ms - (k + 1) * 200_000}
-                                     for k, s in enumerate(songs[1:4])]})
     # Demo blocks for the 12 extra widgets
     hub.set_info("mixer", {
         "master": {"vol": 68, "muted": False},
@@ -210,5 +215,5 @@ def run_demo_info(hub, stop):
     hub.set_value("privacy.camera", 1, "Camera in use", "bool", "System", "Privacy", 0, 1)
     hub.set_value("privacy.mic", 1, "Microphone in use", "bool", "System", "Privacy", 0, 1)
     hub.set_value("audio.mic_mute", 0, "Mic muted", "bool", "System", "Audio", 0, 1)
-    hub.set_value("session.locked", 0, "Screen locked", "bool", "System", "Session", 0, 1)
+    hub.set_value("sys.locked", 0, "Screen locked", "bool", "System", "Session", 0, 1)
     threading.Thread(target=loop, name="demo-info", daemon=True).start()

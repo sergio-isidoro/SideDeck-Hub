@@ -1,12 +1,16 @@
 """AI coding assistants on this PC, read from their local session files (nothing is sent anywhere).
 
-Claude Code (~/.claude/projects/**/*.jsonl):
-  - usage in the current 5-hour block (the way Claude plans count it): tokens, time until the
-    block ends, burn rate (tokens per minute over the last 10 minutes);
-  - the sessions active in the last hours: project, title, model, tokens, last activity.
-Codex CLI (~/.codex/sessions/**/*.jsonl): the rate limit percentages it records.
+Supported assistants:
+- Claude Code (~/.claude/projects/**/*.jsonl): 5-hour block usage, burn rate, active sessions.
+- Codex CLI (~/.codex/sessions/**/*.jsonl): rate limit percentages and token usage.
+- Gemini CLI (~/.gemini/tmp/**/chats/session-*.json or ~/.gemini/sessions/**/*.json): messages & tokens.
+- Gemini / Antigravity (~/.gemini/antigravity/conversations/*.db + presence/*.lock): active/recent sessions.
+- ChatGPT (ChatGPT.exe process, OpenAI desktop package folder, or open ChatGPT window title).
+- GitHub Copilot (~/.copilot/session-state/* + VS Code github.copilot-chat session-store.db).
+- Cursor / Continue (Cursor.exe process + ~/.continue/sessions/*.json).
 
 Gives sensors (ai.*) and the "ai" info block for the AI widget."""
+import ctypes
 import datetime as dt
 import glob
 import json
@@ -19,14 +23,16 @@ from . import Worker
 log = logging.getLogger(__name__)
 BLOCK_H = 5
 RECENT_S = 6 * 3600          # files changed in the last 6 h are read
+PROVIDER_RECENT_S = 24 * 3600
 ACTIVE_S = 300               # a session with activity in the last 5 min is active
+WORKING_S = 90
 GROUP_C, GROUP_X = "Claude Code", "Codex"
 
 
 def _ts(s):
     try:
-        return dt.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
-    except (AttributeError, ValueError):
+        return dt.datetime.fromisoformat(str(s).replace("Z", "+00:00")).timestamp()
+    except (AttributeError, ValueError, TypeError):
         return None
 
 
@@ -97,6 +103,378 @@ def blocks(entries):
     return out
 
 
+def _status_from_sessions(sessions, running_proc=False, running_window=False):
+    if any(s.get("working") for s in sessions):
+        return "working"
+    if any(s.get("active") for s in sessions) or running_window:
+        return "active"
+    if running_proc:
+        return "active"
+    if sessions:
+        return "recent"
+    return "idle"
+
+
+def _running_process_names():
+    names = set()
+    try:
+        import psutil
+        for p in psutil.process_iter(["name"]):
+            n = (p.info.get("name") or "").lower()
+            if n:
+                names.add(n)
+    except Exception:  # noqa: BLE001
+        pass
+    return names
+
+
+def _visible_window_titles():
+    if os.name != "nt":
+        return []
+    titles = []
+    try:
+        user32 = ctypes.windll.user32
+        WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+        def _cb(hwnd, _lparam):
+            if user32.IsWindowVisible(hwnd):
+                length = user32.GetWindowTextLengthW(hwnd)
+                if 0 < length <= 256:
+                    buf = ctypes.create_unicode_buffer(length + 1)
+                    user32.GetWindowTextW(hwnd, buf, length + 1)
+                    titles.append(buf.value)
+            return True
+
+        user32.EnumWindows(WNDENUMPROC(_cb), 0)
+    except Exception:  # noqa: BLE001
+        pass
+    return titles
+
+
+def detect_gemini_provider(now, gemini_root=None):
+    """Detects Gemini CLI session JSON files and Gemini / Antigravity conversations."""
+    root = gemini_root or os.path.join(os.path.expanduser("~"), ".gemini")
+    if not os.path.isdir(root):
+        return None
+    sessions = []
+    total_tokens = 0
+    total_msgs = 0
+
+    # Gemini CLI chats (session-*.json)
+    cli_patterns = [
+        os.path.join(root, "tmp", "**", "chats", "session-*.json"),
+        os.path.join(root, "sessions", "**", "*.json"),
+    ]
+    cli_files = []
+    for pat in cli_patterns:
+        cli_files.extend(glob.glob(pat, recursive=True))
+    for path in sorted(set(cli_files), key=lambda p: os.path.getmtime(p) if os.path.exists(p) else 0, reverse=True)[:12]:
+        try:
+            mt = os.path.getmtime(path)
+            if now - mt > PROVIDER_RECENT_S:
+                continue
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                doc = json.load(f)
+            if not isinstance(doc, dict):
+                continue
+            msgs = doc.get("messages") or []
+            if not isinstance(msgs, list):
+                msgs = []
+            toks = 0
+            model = str(doc.get("model") or "")
+            for m in msgs:
+                if not isinstance(m, dict):
+                    continue
+                tinfo = m.get("tokens") or {}
+                if isinstance(tinfo, dict):
+                    toks += int(tinfo.get("total") or (int(tinfo.get("input") or 0) + int(tinfo.get("output") or 0)))
+                if not model and m.get("model"):
+                    model = str(m.get("model"))
+            total_tokens += toks
+            total_msgs += len(msgs)
+            proj = os.path.basename(os.path.dirname(os.path.dirname(path))) or "Gemini CLI"
+            title = str(doc.get("summary") or doc.get("title") or os.path.basename(path))[:60]
+            sessions.append({
+                "project": proj[:40],
+                "title": title,
+                "model": model.replace("models/", "")[:32],
+                "tokens": toks,
+                "last": int(mt * 1000),
+                "active": now - mt <= ACTIVE_S,
+                "working": now - mt <= WORKING_S,
+            })
+        except (OSError, ValueError):
+            continue
+
+    # Antigravity conversations (local SQLite db files + presence locks)
+    ag_conv = os.path.join(root, "antigravity", "conversations")
+    ag_locks = set()
+    ag_pres = os.path.join(root, "antigravity", "presence")
+    if os.path.isdir(ag_pres):
+        try:
+            for fn in os.listdir(ag_pres):
+                if fn.endswith(".lock"):
+                    ag_locks.add(fn[:-5])
+        except OSError:
+            pass
+    if os.path.isdir(ag_conv):
+        dbs = []
+        try:
+            for fn in os.listdir(ag_conv):
+                if fn.endswith(".db"):
+                    full = os.path.join(ag_conv, fn)
+                    dbs.append((os.path.getmtime(full), fn[:-3], full))
+        except OSError:
+            pass
+        for mt, cid, _full in sorted(dbs, reverse=True)[:8]:
+            if now - mt > PROVIDER_RECENT_S and cid not in ag_locks:
+                continue
+            total_msgs += 1
+            sessions.append({
+                "project": "Antigravity",
+                "title": cid[:8],
+                "model": "gemini",
+                "tokens": 0,
+                "last": int(mt * 1000),
+                "active": (cid in ag_locks) or (now - mt <= ACTIVE_S),
+                "working": now - mt <= WORKING_S,
+            })
+
+    if not sessions:
+        return None
+    sessions.sort(key=lambda s: -s.get("last", 0))
+    status = _status_from_sessions(sessions)
+    active_n = sum(1 for s in sessions if s["active"])
+    detail = f"{active_n} active" if active_n else f"{len(sessions)} recent"
+    return {
+        "id": "gemini",
+        "name": "Gemini",
+        "status": status,
+        "detail": detail,
+        "tokens": total_tokens,
+        "msgs": total_msgs,
+        "sessions": sessions[:6],
+    }
+
+
+def detect_chatgpt_provider(now, proc_names=None, window_titles=None, local_appdata=None):
+    """Detects ChatGPT Desktop app / open ChatGPT browser window / OpenAI local package."""
+    procs = proc_names if proc_names is not None else _running_process_names()
+    titles = window_titles if window_titles is not None else _visible_window_titles()
+    running_app = any(p in procs for p in ("chatgpt.exe", "chatgpt desktop.exe"))
+    chat_wins = [t for t in titles if "chatgpt" in t.lower()]
+    la = local_appdata if local_appdata is not None else os.environ.get("LOCALAPPDATA", "")
+
+    has_install = False
+    latest_mtime = 0.0
+    if la:
+        openai_dir = os.path.join(la, "OpenAI")
+        if os.path.isdir(openai_dir):
+            has_install = True
+            try:
+                latest_mtime = max(latest_mtime, os.path.getmtime(openai_dir))
+            except OSError:
+                pass
+        pkg_dir = os.path.join(la, "Packages")
+        if os.path.isdir(pkg_dir):
+            try:
+                for entry in os.listdir(pkg_dir):
+                    if "openai.chatgpt" in entry.lower():
+                        has_install = True
+                        full = os.path.join(pkg_dir, entry)
+                        latest_mtime = max(latest_mtime, os.path.getmtime(full))
+            except OSError:
+                pass
+
+    if not running_app and not chat_wins and not (has_install and latest_mtime and now - latest_mtime < PROVIDER_RECENT_S):
+        return None
+    sessions = []
+    if chat_wins:
+        for t in chat_wins[:3]:
+            sessions.append({
+                "project": "ChatGPT",
+                "title": t[:60],
+                "model": "gpt",
+                "tokens": 0,
+                "last": int(now * 1000),
+                "active": True,
+                "working": False,
+            })
+    elif running_app:
+        sessions.append({
+            "project": "ChatGPT Desktop",
+            "title": "Running",
+            "model": "gpt",
+            "tokens": 0,
+            "last": int(now * 1000),
+            "active": True,
+            "working": False,
+        })
+    status = "active" if (running_app or chat_wins) else "recent"
+    detail = "Open" if (running_app or chat_wins) else "Installed"
+    return {
+        "id": "chatgpt",
+        "name": "ChatGPT",
+        "status": status,
+        "detail": detail,
+        "tokens": 0,
+        "msgs": len(sessions),
+        "sessions": sessions[:4],
+    }
+
+
+def detect_copilot_provider(now, copilot_root=None, vscode_copilot_dir=None):
+    """Detects GitHub Copilot CLI session-state and VS Code Copilot Chat store."""
+    root = copilot_root or os.path.join(os.path.expanduser("~"), ".copilot")
+    vsc_dir = vscode_copilot_dir or os.path.join(
+        os.environ.get("APPDATA", ""), "Code", "User", "globalStorage", "github.copilot-chat"
+    )
+    sessions = []
+    ss_dir = os.path.join(root, "session-state")
+    if os.path.isdir(ss_dir):
+        try:
+            entries = os.listdir(ss_dir)
+        except OSError:
+            entries = []
+        for entry in entries:
+            if entry.startswith("."):
+                continue
+            dpath = os.path.join(ss_dir, entry)
+            if not os.path.isdir(dpath):
+                continue
+            try:
+                files = os.listdir(dpath)
+                inuse = any(fn.startswith("inuse.") for fn in files)
+                ev_path = os.path.join(dpath, "events.jsonl")
+                ws_path = os.path.join(dpath, "workspace.yaml")
+                mt = max(
+                    [os.path.getmtime(dpath)]
+                    + ([os.path.getmtime(ev_path)] if os.path.isfile(ev_path) else [])
+                    + ([os.path.getmtime(ws_path)] if os.path.isfile(ws_path) else [])
+                )
+                if not inuse and now - mt > PROVIDER_RECENT_S:
+                    continue
+                proj = "Copilot"
+                if os.path.isfile(ws_path):
+                    with open(ws_path, "r", encoding="utf-8", errors="replace") as f:
+                        for ln in f.read(2048).splitlines():
+                            if ln.strip().startswith("cwd:"):
+                                cwd = ln.split(":", 1)[1].strip().strip("'\"")
+                                if cwd:
+                                    proj = os.path.basename(cwd.rstrip("\\/")) or proj
+                                break
+                sessions.append({
+                    "project": proj[:40],
+                    "title": entry[:8],
+                    "model": "copilot",
+                    "tokens": 0,
+                    "last": int(mt * 1000),
+                    "active": inuse or (now - mt <= ACTIVE_S),
+                    "working": now - mt <= WORKING_S,
+                })
+            except OSError:
+                continue
+
+    store_db = os.path.join(vsc_dir, "session-store.db")
+    if os.path.isfile(store_db):
+        try:
+            mt = os.path.getmtime(store_db)
+            if now - mt <= PROVIDER_RECENT_S:
+                sessions.append({
+                    "project": "VS Code",
+                    "title": "Copilot Chat",
+                    "model": "copilot",
+                    "tokens": 0,
+                    "last": int(mt * 1000),
+                    "active": now - mt <= ACTIVE_S,
+                    "working": now - mt <= WORKING_S,
+                })
+        except OSError:
+            pass
+
+    if not sessions:
+        return None
+    sessions.sort(key=lambda s: -s.get("last", 0))
+    status = _status_from_sessions(sessions)
+    active_n = sum(1 for s in sessions if s["active"])
+    detail = f"{active_n} active" if active_n else f"{len(sessions)} recent"
+    return {
+        "id": "copilot",
+        "name": "Copilot",
+        "status": status,
+        "detail": detail,
+        "tokens": 0,
+        "msgs": len(sessions),
+        "sessions": sessions[:6],
+    }
+
+
+def detect_cursor_continue_provider(now, continue_root=None, proc_names=None):
+    """Detects Cursor IDE running and Continue.dev local sessions."""
+    procs = proc_names if proc_names is not None else _running_process_names()
+    root = continue_root or os.path.join(os.path.expanduser("~"), ".continue", "sessions")
+    sessions = []
+    if os.path.isdir(root):
+        for path in sorted(glob.glob(os.path.join(root, "*.json")), key=os.path.getmtime, reverse=True)[:8]:
+            try:
+                mt = os.path.getmtime(path)
+                if now - mt > PROVIDER_RECENT_S:
+                    continue
+                with open(path, "r", encoding="utf-8", errors="replace") as f:
+                    doc = json.load(f)
+                title = str((doc or {}).get("title") or os.path.basename(path))[:60] if isinstance(doc, dict) else os.path.basename(path)
+                sessions.append({
+                    "project": "Continue",
+                    "title": title,
+                    "model": "",
+                    "tokens": 0,
+                    "last": int(mt * 1000),
+                    "active": now - mt <= ACTIVE_S,
+                    "working": now - mt <= WORKING_S,
+                })
+            except (OSError, ValueError):
+                continue
+    cursor_on = "cursor.exe" in procs
+    if cursor_on:
+        sessions.insert(0, {
+            "project": "Cursor",
+            "title": "Running",
+            "model": "",
+            "tokens": 0,
+            "last": int(now * 1000),
+            "active": True,
+            "working": False,
+        })
+    if not sessions:
+        return None
+    status = _status_from_sessions(sessions, running_proc=cursor_on)
+    return {
+        "id": "cursor",
+        "name": "Cursor / Continue",
+        "status": status,
+        "detail": "Running" if cursor_on else f"{len(sessions)} recent",
+        "tokens": 0,
+        "msgs": len(sessions),
+        "sessions": sessions[:4],
+    }
+
+
+def detect_other_providers(now, gemini_root=None, copilot_root=None, vscode_copilot_dir=None,
+                           continue_root=None, proc_names=None, window_titles=None, local_appdata=None):
+    procs = proc_names if proc_names is not None else _running_process_names()
+    titles = window_titles if window_titles is not None else _visible_window_titles()
+    out = []
+    for res in (
+        detect_gemini_provider(now, gemini_root=gemini_root),
+        detect_chatgpt_provider(now, proc_names=procs, window_titles=titles, local_appdata=local_appdata),
+        detect_copilot_provider(now, copilot_root=copilot_root, vscode_copilot_dir=vscode_copilot_dir),
+        detect_cursor_continue_provider(now, continue_root=continue_root, proc_names=procs),
+    ):
+        if res:
+            out.append(res)
+    return out
+
+
 class AiUsageWorker(Worker):
     name = "ai"
     period = 15.0
@@ -121,7 +499,17 @@ class AiUsageWorker(Worker):
         codex = self._codex(now)
         if codex:
             info["codex"] = codex
-        self.hub.set_info("ai", info if (claude or codex) else None)
+        providers = detect_other_providers(now)
+        if providers:
+            info["providers"] = providers
+        active_tools = (1 if claude and any(s.get("active") for s in claude.get("sessions", [])) else 0)
+        active_tools += (1 if codex else 0)
+        active_tools += sum(1 for p in providers if p.get("status") in ("active", "working"))
+        if claude or codex or providers:
+            self.hub.set_value("ai.tools.active", active_tools, "ai.active_tools", "", "AI", "AI Tools")
+            self.hub.set_info("ai", info)
+        else:
+            self.hub.set_info("ai", None)
 
     # ---------- Claude Code
     def _claude(self, now):
@@ -152,7 +540,7 @@ class AiUsageWorker(Worker):
                              "model": (max(msgs)[3] if msgs else "").replace("claude-", ""),
                              "tokens": sum(m[1] for m in in_block), "last": int(f.last * 1000),
                              "active": now - f.last <= ACTIVE_S,
-                             "working": now - f.last <= 90 and f.last_role == "user"})
+                             "working": now - f.last <= WORKING_S and f.last_role == "user"})
         active = sum(1 for s in sessions if s["active"])
         h = self.hub
         h.set_value("ai.claude.tokens", cur["tokens"] if cur else 0, "ai.tokens", "", "AI", GROUP_C)

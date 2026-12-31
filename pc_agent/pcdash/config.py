@@ -5,7 +5,7 @@ import threading
 
 APP_NAME = "SideDeckHub"
 LEGACY_NAME = "PCDashboard"          # the name before (folders, registry): moved over, then removed
-APP_VERSION = "1.1.2"
+APP_VERSION = "1.1.3"
 MIN_APP_VERSION = "1.0.0"
 PROTOCOL_VERSION = 2
 
@@ -224,6 +224,13 @@ class Config:
 
     def __getitem__(self, key):
         return self.data.get(key, DEFAULTS.get(key))
+
+    def get(self, key, default=None):
+        if key in self.data:
+            return self.data[key]
+        if key in DEFAULTS:
+            return DEFAULTS[key]
+        return default
 
     def __setitem__(self, key, value):
         self.data[key] = value

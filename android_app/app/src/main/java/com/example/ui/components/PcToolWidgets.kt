@@ -244,68 +244,6 @@ fun TimerWidgetContent(
     }
 }
 
-/** QUEUE (web widgets-extra.js QUEUE): what plays on the PC, the media played before it, and the media keys */
-@Composable
-fun QueueWidgetContent(data: WidgetLiveData, accent: Color, heightDp: Dp, textScale: Float, onRunAction: (String, Double?, Boolean) -> Unit, enabled: Boolean) {
-    val colors = LocalDashColors.current
-    val strings = LocalStrings.current
-    val m = data.mediaInfo
-    val art = rememberBase64Bitmap(m?.art)
-    val items = data.queueInfo?.items.orEmpty()
-    val compact = heightDp <= 170.dp
-    val rowSp = WebText.row(compact, textScale)
-    val ink = inkOutline(accent)
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val showBtns = maxHeight.value >= 110f
-        val showArt = maxHeight.value >= 80f
-        Column(Modifier.fillMaxSize()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (art != null && showArt) {
-                    Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)))
-                    Spacer(Modifier.width(10.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    if (m != null) WebLineText(((if (m.playing) strings.qNow else strings.qPaused) + (if (m.app.isNotBlank()) " · ${m.app}" else "")).uppercase(),
-                        11f * textScale, accent.takeIf { ink == null } ?: colors.muted, weight = FontWeight.SemiBold)
-                    WebLineText(m?.title ?: strings.nothingPlaying, rowSp, colors.text, weight = FontWeight.Bold)
-                    if (m != null && (m.artist.isNotBlank() || m.album.isNotBlank())) WebLineText(m.artist.ifBlank { m.album }, WebText.small(textScale), colors.muted)
-                }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp)) {
-                WholeLines(Modifier.fillMaxSize(), gap = 4.dp, heads = if (items.isNotEmpty()) setOf(0) else emptySet()) {
-                    if (items.isNotEmpty()) WebLineText(strings.qBefore, 12f * textScale, accent.takeIf { ink == null } ?: colors.muted, weight = FontWeight.Bold)
-                    items.forEach { q ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(WebIcons.get("music"), null, tint = colors.muted, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(q.title + (if (q.artist.isNotBlank()) " · ${q.artist}" else ""), color = colors.text, fontSize = rowSp.sp, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, style = TextStyle(lineHeight = (rowSp * 1.35f).sp, lineHeightStyle = WEB_LINE))
-                        }
-                    }
-                }
-            }
-            if (showBtns) {
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    listOf("media.prev" to "skip_previous", "media.play_pause" to (if (m?.playing == true) "pause" else "play"), "media.next" to "skip_next").forEach { (id, ic) ->
-                        val main = id == "media.play_pause"
-                        val has = data.actionsMap.containsKey(id)
-                        Box(
-                            Modifier.size(if (main) 46.dp else 38.dp).clip(CircleShape)
-                                .background(if (main) accent else accent.copy(alpha = 0.16f))
-                                .then(if (ink != null) Modifier.border(1.5.dp, ink, CircleShape) else Modifier)
-                                .clickable(enabled = enabled && has) { onRunAction(id, null, false) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(WebIcons.get(ic), null, tint = if (main) onAccent(accent) else if (ink != null) colors.text else accent, modifier = Modifier.size(if (main) 20.dp else 17.dp))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /**
  * CLIPBOARD (web widgets-extra.js CLIPBOARD): the texts last copied on the PC; a tap copies one to this phone.
  * "Send a text to the PC" opens a window with the phone's clipboard in it, to send to the PC's.
@@ -426,58 +364,6 @@ fun RecentWidgetContent(widget: WidgetConfig, data: WidgetLiveData, accent: Colo
                         style = TextStyle(lineHeight = (rowSp * 1.35f).sp, lineHeightStyle = WEB_LINE))
                     if (x.where.isNotBlank()) Text(" · ${x.where}", color = colors.muted, fontSize = rowSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-            }
-        }
-    }
-}
-
-/**
- * SWITCHER (web widgets-extra.js SWITCHER, app.css .swt-*): the next program (Alt+Tab) in a wide button in the widget's
- * colour; under it the virtual desktops: ‹ › and which one of how many (‹ › off with a single desktop, or at the ends).
- */
-@Composable
-fun SwitcherWidgetContent(data: WidgetLiveData, accent: Color, heightDp: Dp, textScale: Float, onRunAction: (String, Double?, Boolean) -> Unit, enabled: Boolean) {
-    val colors = LocalDashColors.current
-    val strings = LocalStrings.current
-    val ink = inkOutline(accent)
-    val d = data.desktopsInfo
-    val appAction = data.actionsMap["sys.next_app"]
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val showLabel = maxHeight.value >= 96f
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                Modifier.fillMaxWidth().weight(1f).heightIn(max = 64.dp).clip(RoundedCornerShape(14.dp)).background(accent)
-                    .then(if (ink != null) Modifier.border(1.5.dp, ink, RoundedCornerShape(14.dp)) else Modifier)
-                    .clickable(enabled = enabled && appAction != null) { onRunAction("sys.next_app", null, false) }
-                    .padding(horizontal = 10.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(WebIcons.get("layers"), null, tint = onAccent(accent), modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(appAction?.name ?: strings.swApp, color = onAccent(accent), fontWeight = FontWeight.Bold, fontSize = (14f * textScale).sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                val n = d?.count ?: 0
-                val cur = d?.current ?: 0
-                @Composable
-                fun Nav(icon: String, id: String, on: Boolean) {
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(accent.copy(alpha = 0.16f))
-                            .then(if (ink != null) Modifier.border(1.5.dp, ink, CircleShape) else Modifier)
-                            .alpha(if (on) 1f else 0.35f)
-                            .clickable(enabled = enabled && on) { onRunAction(id, null, false) },
-                        contentAlignment = Alignment.Center
-                    ) { Icon(WebIcons.get(icon), null, tint = if (ink != null) colors.text else accent, modifier = Modifier.size(18.dp)) }
-                }
-                val many = d == null || n >= 2
-                Nav("chev_left", "sys.desktop_prev", data.actionsMap.containsKey("sys.desktop_prev") && many && (d == null || cur > 1))
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (d != null) Text("$cur / $n", color = colors.text, fontWeight = FontWeight.Bold, fontSize = (16f * textScale).sp, style = TextStyle(fontFeatureSettings = "tnum"))
-                    if (showLabel || d == null) WebLineText(if (d != null && n < 2) strings.swOne else strings.swDesk, 11.5f * textScale, colors.muted,
-                        align = TextAlign.Center)
-                }
-                Nav("chev_right", "sys.desktop_next", data.actionsMap.containsKey("sys.desktop_next") && many && (d == null || cur < n))
             }
         }
     }
